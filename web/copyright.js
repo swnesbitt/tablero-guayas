@@ -9,5 +9,6 @@ window.renderCopy = function () {
   let el = document.getElementById('copy');
   if (!el) { el = document.createElement('div'); el.id = 'copy'; el.className = 'copy'; document.body.appendChild(el); }
   el.innerHTML = txt;
+  if (window.renderPartners) renderPartners();
 };
 renderCopy();
