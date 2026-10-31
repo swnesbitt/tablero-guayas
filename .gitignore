@@ -1,0 +1,6 @@
+web/config.js
+__pycache__/
+*.bak*
+
+# Runtime artifacts.
+logs/

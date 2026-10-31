@@ -1,0 +1,152 @@
+{
+"AlfredoBaquerizoMoreno": {
+"name": "Alfredo Baquerizo Moreno",
+"seat": "Jujan",
+"lon": -79.555,
+"lat": -1.891
+},
+"Balao": {
+"name": "Balao",
+"seat": "Balao",
+"lon": -79.817,
+"lat": -2.911
+},
+"Balzar": {
+"name": "Balzar",
+"seat": "Balzar",
+"lon": -79.904,
+"lat": -1.364
+},
+"Colimes": {
+"name": "Colimes",
+"seat": "Colimes",
+"lon": -80.011,
+"lat": -1.546
+},
+"CoronelMarcelinoMaridueña": {
+"name": "Coronel Marcelino Maridueña",
+"seat": "Marcelino Maridueña",
+"lon": -79.437,
+"lat": -2.21
+},
+"Daule": {
+"name": "Daule",
+"seat": "Daule",
+"lon": -79.98,
+"lat": -1.864
+},
+"Durán": {
+"name": "Durán",
+"seat": "Durán",
+"lon": -79.834,
+"lat": -2.169
+},
+"ElEmpalme": {
+"name": "El Empalme",
+"seat": "Velasco Ibarra",
+"lon": -79.636,
+"lat": -1.042
+},
+"ElTriunfo": {
+"name": "El Triunfo",
+"seat": "El Triunfo",
+"lon": -79.403,
+"lat": -2.332
+},
+"GeneralAntonioElizalde": {
+"name": "General Antonio Elizalde",
+"seat": "Bucay",
+"lon": -79.138,
+"lat": -2.2
+},
+"Guayaquil": {
+"name": "Guayaquil",
+"seat": "Guayaquil",
+"lon": -79.887,
+"lat": -2.19
+},
+"IsidroAyora": {
+"name": "Isidro Ayora",
+"seat": "Isidro Ayora",
+"lon": -80.146,
+"lat": -1.88
+},
+"LomasdeSargentillo": {
+"name": "Lomas de Sargentillo",
+"seat": "Lomas de Sargentillo",
+"lon": -80.081,
+"lat": -1.881
+},
+"Milagro": {
+"name": "Milagro",
+"seat": "Milagro",
+"lon": -79.594,
+"lat": -2.129
+},
+"Naranjal": {
+"name": "Naranjal",
+"seat": "Naranjal",
+"lon": -79.617,
+"lat": -2.674
+},
+"Naranjito": {
+"name": "Naranjito",
+"seat": "Naranjito",
+"lon": -79.463,
+"lat": -2.169
+},
+"Nobol": {
+"name": "Nobol",
+"seat": "Nobol",
+"lon": -80.012,
+"lat": -1.916
+},
+"Palestina": {
+"name": "Palestina",
+"seat": "Palestina",
+"lon": -79.981,
+"lat": -1.629
+},
+"PedroCarbo": {
+"name": "Pedro Carbo",
+"seat": "Pedro Carbo",
+"lon": -80.235,
+"lat": -1.817
+},
+"Playas": {
+"name": "Playas",
+"seat": "General Villamil",
+"lon": -80.389,
+"lat": -2.631
+},
+"Samborondón": {
+"name": "Samborondón",
+"seat": "Samborondón",
+"lon": -79.724,
+"lat": -1.961
+},
+"SanJacintodeYaguachi": {
+"name": "San Jacinto de Yaguachi",
+"seat": "Yaguachi",
+"lon": -79.693,
+"lat": -2.118
+},
+"SantaLucia": {
+"name": "Santa Lucía",
+"seat": "Santa Lucía",
+"lon": -79.985,
+"lat": -1.716
+},
+"SimonBolivar": {
+"name": "Simón Bolívar",
+"seat": "Simón Bolívar",
+"lon": -79.486,
+"lat": -2.002
+},
+"UrbinaJado": {
+"name": "Salitre",
+"seat": "El Salitre",
+"lon": -79.811,
+"lat": -1.838
+}
+}

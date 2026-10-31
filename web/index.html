@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tablero de Guayas</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+  :root{
+    color-scheme: light;
+    --bg:#f8fafc; --panel:#ffffff; --ink:#13294b; --ink2:#4b5a70; --muted:#707372;
+    --line:#dde3ea; --accent:#13294b; --bad:#a8271f; --soft:#f3f3ef;
+    --y25:#f5d327; --o50:#f08a1c; --r100:#d7261e; --onchip:#15150f; --basin:#1f78c8;
+    --band:rgba(29,88,167,.16); --ens:#1d58a7; --ensbg:#eef3fa; --sum:#13294b; --sumbg:#f1f3f7; --obs:#00729a; --obsbg:#eaf6fb; --fc:#c84113; --fcbg:#fdf1ea; --ill:#ff5f05; --illblue:#13294b; --shadow:0 1px 2px rgba(0,0,0,.05),0 6px 20px rgba(0,0,0,.07);
+  }
+  :root[data-theme="dark"]{
+    color-scheme: dark;
+    --bg:#15161a; --panel:#1d1f24; --ink:#f2f2ee; --ink2:#b9b9b0; --muted:#8a8a80;
+    --line:#2e3542; --accent:#8fb3ef; --bad:#ff8a80; --soft:#25272d; --basin:#64aef5;
+    --band:rgba(143,179,239,.22); --ens:#7fa9ea; --ensbg:#172131; --sum:#b8c6e0; --sumbg:#1b2130; --obs:#5cc8ef; --obsbg:#132630; --fc:#ff8a5c; --fcbg:#2a1d17; --ill:#ff5f05; --illblue:#13294b; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 26px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.45 "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    display:flex;flex-direction:column}
+  [hidden]{display:none !important}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    padding:10px calc(14px + env(safe-area-inset-right,0px)) 10px calc(14px + env(safe-area-inset-left,0px));
+    padding-top:calc(10px + env(safe-area-inset-top,0px));
+    background:var(--panel);border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:650;letter-spacing:-.01em;min-width:0}
+  .brand img{height:30px;width:auto;border-radius:4px;display:block}
+  .flag{height:21px !important;border:1px solid var(--line)}
+  .brand small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+  .spacer{flex:1}
+  .stamp{font:12.5px/1.4 "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  select,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);
+    border-radius:7px;padding:5px 10px;cursor:pointer;line-height:1.15}
+  button:hover,select:hover{border-color:var(--muted)}
+  button:focus-visible,select:focus-visible,tr:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  button.on{border-color:var(--accent);color:var(--accent);font-weight:600;background:var(--soft)}
+
+  #summary{margin:12px 14px 0;padding:12px 16px;background:var(--sumbg);border:2px solid var(--sum);
+    border-radius:12px;display:grid;grid-template-columns:auto 1fr;gap:4px 16px}
+  .shead{grid-row:span 2;align-self:start;max-width:230px}
+  #summary h2{margin:0;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--sum);padding-top:2px}
+  .snote{margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--muted)}
+  #summary .txt p{margin:0 0 6px;max-width:110ch}
+  #summary .none{color:var(--muted)}
+
+  main{flex:1;display:grid;grid-template-columns:minmax(270px,320px) minmax(0,1fr) minmax(320px,400px);
+    grid-template-rows:auto 1fr;gap:8px;margin:12px 14px 14px;padding:0 8px 8px;min-height:640px;
+    border:2px solid var(--ens);border-radius:12px;background:var(--ensbg)}
+  main > .ghead{grid-column:1 / -1;color:var(--ens)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;display:flex;
+    flex-direction:column;min-height:0;overflow:hidden}
+  .ph{padding:10px 12px 8px;border-bottom:1px solid var(--line)}
+  .ph h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+  .days{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .days button,.halves button{text-align:left;padding:6px 8px;min-width:0}
+  .days b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .halfh{grid-column:1 / -1;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-top:4px}
+  .halfh.first{margin-top:0}
+  .halves{grid-column:1 / -1;display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .days span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:11.5px/1.3 "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink2);font-weight:400}
+  .days button.on span{color:var(--accent)}
+  .tw{overflow:auto;flex:1}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{position:sticky;top:0;background:var(--panel);text-align:right;font-weight:600;font-size:11px;
+    color:var(--muted);text-transform:uppercase;letter-spacing:.04em;padding:6px 8px;border-bottom:1px solid var(--line)}
+  th:first-child{text-align:left}
+  td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;
+    font:12.5px/1.5 "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+  td:first-child{text-align:left;font:13px/1.35 "Source Sans 3",ui-sans-serif,system-ui,sans-serif}
+  tr{cursor:pointer}
+  tr:hover td{background:var(--soft)}
+  tr.sel td{background:var(--soft)}
+  tr.sel td:first-child{box-shadow:inset 3px 0 0 var(--accent);font-weight:600}
+  .chip{display:inline-block;min-width:46px;padding:0 5px;border-radius:4px}
+  .c25{background:var(--y25);color:var(--onchip)} .c50{background:var(--o50);color:var(--onchip)}
+  .c100{background:var(--r100);color:#fff}
+  .foot{padding:8px 12px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line)}
+
+  .mapwrap{position:relative;flex:1;min-height:420px}
+  #map{position:absolute;inset:0}
+  .prods{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end}
+  .grp{display:flex;flex-direction:column;gap:3px}
+  .grp > small{font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .seg{display:flex}
+  .seg button{border-radius:0;margin-left:-1px;font-size:13px;padding:5px 9px}
+  .seg button:first-child{border-radius:7px 0 0 7px;margin-left:0}
+  .seg button:last-child{border-radius:0 7px 7px 0}
+  .seg button.on{position:relative;z-index:1}
+  .legend{position:absolute;left:10px;bottom:28px;background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;padding:7px 9px;font-size:11.5px;box-shadow:var(--shadow);max-width:calc(100% - 20px)}
+  .legend .t{font-weight:600;margin-bottom:4px}
+  .legend .row{display:flex;flex-wrap:wrap;gap:0}
+  .legend .row div{display:flex;flex-direction:column;align-items:center;min-width:30px}
+  .legend .sw{width:30px;height:10px}
+  .legend .row span{font:10.5px "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink2);margin-top:2px}
+  .hint{position:absolute;right:10px;top:10px;background:var(--panel);border:1px solid var(--line);
+    border-radius:8px;padding:5px 9px;font-size:12px;color:var(--ink2);box-shadow:var(--shadow)}
+  .toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--ink);color:var(--bg);
+    padding:6px 12px;border-radius:7px;font-size:13px;pointer-events:none}
+
+  #detail{padding:12px;overflow:auto;flex:1}
+  #detail h4{margin:0;font-size:15px}
+  #detail .sub{color:var(--ink2);font-size:12.5px;margin:2px 0 10px}
+  .chart{margin-bottom:14px}
+  .chart .ct{font-size:12px;font-weight:600;color:var(--ink2);margin-bottom:2px}
+  .chart .ro{font:11.5px/1.4 "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;color:var(--ink2);min-height:16px}
+  .chart svg{width:100%;height:auto;display:block;overflow:visible}
+  .chart svg text{fill:var(--muted);font:10px "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+  .key{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:var(--ink2);margin:4px 0 6px}
+  .key i{display:inline-block;width:14px;height:8px;margin-right:4px;vertical-align:middle;border-radius:2px}
+  .badges{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0 12px}
+  .badge{border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-size:12px}
+  .badge b{display:block;font:13px "Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+  .cnote{margin:0 0 10px;padding:6px 10px;border-left:3px solid var(--ens);background:var(--soft);font-size:12.5px;color:var(--ink2);border-radius:3px}
+  .note{font-size:11.5px;color:var(--muted);margin-top:6px}
+
+  .help{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;padding:0;
+    margin-left:5px;border-radius:50%;font:600 11px/1 "Source Sans 3",ui-sans-serif,system-ui,sans-serif;color:var(--muted);
+    vertical-align:1px;text-transform:none;letter-spacing:0;flex:none}
+  .help:hover,.help[aria-expanded="true"]{color:var(--accent);border-color:var(--accent)}
+  #pop{position:fixed;z-index:50;max-width:min(340px,calc(100vw - 24px));background:var(--panel);color:var(--ink);
+    border:1px solid var(--line);border-radius:9px;box-shadow:var(--shadow);padding:10px 12px;font-size:13px;line-height:1.5;
+    text-transform:none;letter-spacing:0;font-weight:400}
+  .disc{grid-column:2;margin:6px 0 0;padding-top:6px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink2)}
+  .disc a{color:var(--accent)}
+  @media (max-width:760px){.disc{grid-column:1}}
+  #obs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:14px;padding:0 14px 14px}
+  .ogroup{border:2px solid var(--gc);border-radius:12px;padding:0 8px 8px;background:var(--gbg);display:flex;flex-direction:column;gap:8px}
+  .g-obs{--gc:var(--obs);--gbg:var(--obsbg)} .g-fc{--gc:var(--fc);--gbg:var(--fcbg)}
+  .ghead{display:flex;align-items:baseline;gap:10px;padding:8px 6px 0;white-space:nowrap;overflow:hidden;min-height:30px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--gc)}
+  .glink{color:inherit;text-decoration:none}
+  .glink:hover,.glink:focus-visible{text-decoration:underline}
+  .ghead small a{color:var(--gc)}
+  .ghead small{overflow:hidden;text-overflow:ellipsis;min-width:0;font-size:12px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--ink2)}
+  .fcpair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ogroup .panel{flex:1}
+  #obs .ctl{display:flex;flex-wrap:nowrap;align-items:center;gap:6px 8px;min-height:32px}
+  #obs .ctl input[type=range]{flex:1;min-width:40px;accent-color:var(--accent)}
+  #obs .ctl button{white-space:nowrap;flex:none}
+  #obs .ph h3{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #obs .play{width:34px;padding:5px 0;text-align:center}
+  #obs .dl{font-size:13px}
+  #obs .chk{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--ink2)}
+  #obs .ts{font-size:12.5px;color:var(--ink2);margin-top:6px;height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .omap{position:relative;height:420px}
+  .mapc{position:absolute;inset:0}
+  .legend .bar{height:10px;width:220px;max-width:100%;border-radius:2px}
+  .legend .ticks{display:flex;justify-content:space-between;width:220px;max-width:100%;font-size:10.5px;color:var(--ink2);margin-top:2px}
+  .nodata{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--line);
+    border-radius:9px;padding:12px 14px;max-width:85%;text-align:center;font-size:13.5px;color:var(--ink2);box-shadow:var(--shadow)}
+  @media (max-width:1180px){#obs{grid-template-columns:1fr}}
+  @media (max-width:760px){.fcpair{grid-template-columns:1fr}}
+  .howto{font-weight:700;font-size:13px;letter-spacing:.04em;text-decoration:none;color:#fff;background:#c2410c;
+    border-radius:7px;padding:6px 12px;white-space:nowrap}
+  .howto:hover{background:#9a3412}
+  .who{font-weight:700;font-size:13px;letter-spacing:.04em;text-decoration:none;color:var(--accent);white-space:nowrap;padding:6px 4px}
+  .who:hover{text-decoration:underline}
+  .howto:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  .hrow{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .png{font-size:11.5px;font-weight:600;padding:3px 8px;letter-spacing:.03em;color:var(--ink2);white-space:nowrap;flex:none}
+  .png::before{content:"↓ "}
+  #mid .ph{position:relative}
+  #mid .prods{padding-right:64px}
+  .pngmap{position:absolute;right:12px;top:10px}
+  .rbar{display:flex;justify-content:flex-end;padding:8px 12px 0}
+
+  /* University of Illinois brand: Illinois Blue header with an Illinois Orange rule, Montserrat headings, Source Sans 3 text. */
+  header{background:var(--illblue);border-bottom:4px solid var(--ill);color:#ffffff}
+  header .brand small{color:#c9d3e3}
+  header .brand > div > span{font-family:Montserrat,"Source Sans 3",sans-serif;font-weight:700;font-size:16px;letter-spacing:0}
+  header .stamp{color:#c9d3e3}
+  header a.stamp{color:#ffffff}
+  .hbtn{color:#ffffff;text-decoration:none;border:1px solid rgba(255,255,255,.45);border-radius:7px;padding:5px 10px;line-height:1.15;white-space:nowrap}
+  .hbtn:hover{border-color:#ffffff}
+  .hbtn:focus-visible{outline:2px solid var(--ill);outline-offset:2px}
+  header select,header button{background:transparent;color:#ffffff;border-color:rgba(255,255,255,.45)}
+  header select option{color:#13294b}
+  header button:hover,header select:hover{border-color:#ffffff}
+  header .flag{border-color:rgba(255,255,255,.5)}
+  .who{color:#ffffff !important;font-weight:700;letter-spacing:.04em}
+  .howto{background:var(--ill) !important;color:var(--illblue) !important}
+  .howto:hover{background:#ff7e33 !important}
+  .ghead,#summary h2,.ph h3,th{font-family:Montserrat,"Source Sans 3",sans-serif}
+  button.on{border-color:var(--ens);color:var(--ens)}
+  .copy{margin:0 14px;padding:12px 2px 24px;color:var(--muted);font-size:12.5px}
+  .copy a{color:var(--accent)}
+  .maplibregl-popup-content{background:var(--panel);color:var(--ink);border-radius:8px;padding:6px 9px;font-size:12px}
+  .maplibregl-popup-tip{border-top-color:var(--panel) !important;border-bottom-color:var(--panel) !important}
+  .err{margin:40px auto;max-width:520px;padding:16px;border:1px solid var(--bad);border-radius:10px;color:var(--bad)}
+
+  @media (max-width:1180px){
+    main{grid-template-columns:minmax(260px,300px) minmax(0,1fr)}
+    #right{grid-column:1 / -1}
+  }
+  @media (max-width:760px){
+    main{grid-template-columns:1fr}
+    #summary{grid-template-columns:1fr}
+    /* Stacked on a phone: let main and each panel grow to their content.  On the
+       desktop grid, body is a 100%-high flex column and panels are min-height:0, so
+       the stacked panels were all squeezed into main's 640 px and clipped. */
+    main{flex:none;grid-template-rows:none;grid-auto-rows:auto;min-height:0}
+    .panel{min-height:auto}
+    .mapwrap{flex:none;height:62svh;min-height:420px;max-height:600px}
+    .tw{max-height:360px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <a href="../"><img src="assets/climas-logo.png" alt="CliMAS"></a>
+    <a href="../" aria-label="Inicio"><img class="flag" src="assets/guayas-flag.svg" alt="Bandera de la Provincia del Guayas" data-i18n-alt="Flag of Guayas Province"></a>
+    <div><span data-i18n="Guayas Dashboard">Tablero de Guayas</span>
+      <small data-i18n="Rain, wind and rivers for the next 72 hours">Lluvia, viento y ríos para las próximas 72 horas</small></div>
+  </div>
+  <div class="spacer"></div>
+  <span class="stamp" id="stamp"></span>
+  <select id="cycle" aria-label="Ciclo" data-i18n-aria="Cycle"></select>
+  <a class="hbtn" href="summary.txt" target="_blank" rel="noopener" data-i18n="Plain text">Texto plano</a>
+  <a class="hbtn who" href="quienes-somos.html" data-i18n="WHO WE ARE">QUIÉNES SOMOS</a>
+  <a class="howto" href="como-usar.html" target="_blank" rel="noopener" data-i18n="HOW TO USE">CÓMO USAR</a>
+  <button id="theme" title="Tema" data-i18n-title="Theme">◐</button>
+  <button id="lang" title="Español / English">EN</button>
+</header>
+
+
+
+<section id="summary" aria-live="polite">
+  <div class="shead"><h2><span data-i18n="Forecast summary">Resumen del pronóstico</span><button class="help" data-help="summary" aria-label="?">?</button></h2>
+    <p class="snote" data-i18n="autonote">Este informe es orientación generada automáticamente a partir de modelos y no constituye un aviso oficial.</p></div>
+  <div class="txt" id="sumtxt"></div>
+  <p class="disc" id="disc"></p>
+</section>
+
+<main>
+  <div class="ghead"><a class="glink" href="../wxvec-ens/"><span data-i18n="WRF ensemble">Ensamble WRF</span> <span aria-hidden="true">↗</span></a><small><span data-i18n="3 km, 10 members">3 km, 10 miembros</span> · <a href="../wxvec-ens/" data-i18n="Open the ensemble viewer">Abrir el visor del ensamble</a></small></div>
+  <section class="panel" id="left">
+    <div class="ph">
+      <h3 class="hrow"><span><span data-i18n="Period (Ecuador time)">Período (hora de Ecuador)</span><button class="help" data-help="period" aria-label="?">?</button></span><button class="png" id="pngtable" data-i18n-title="Download the canton table as an image" title="Descargar la tabla de cantones como imagen">PNG</button></h3>
+      <div class="days" id="days"></div>
+    </div>
+    <div class="tw">
+      <table>
+        <thead><tr><th><span data-i18n="Canton">Cantón</span><button class="help" data-help="canton" aria-label="?">?</button></th><th><span data-i18n="Median">Mediana</span><button class="help" data-help="median" aria-label="?">?</button></th><th>P90<button class="help" data-help="p90" aria-label="?">?</button></th></tr></thead>
+        <tbody id="ctab"></tbody>
+      </table>
+    </div>
+    <div class="foot" data-i18n="cantonfoot">Lluvia promedio del cantón (mm) entre los miembros del ensamble WRF. Amarillo ≥ 25 mm, naranja ≥ 50 mm, rojo ≥ 100 mm.</div>
+  </section>
+
+  <section class="panel" id="mid">
+    <div class="ph">
+      <div class="prods" id="prods"></div>
+      <button class="png pngmap" id="pngmap" data-i18n-title="Download the map as an image" title="Descargar el mapa como imagen">PNG</button>
+    </div>
+    <div class="mapwrap">
+      <div id="map"></div>
+      <div class="legend" id="legend"></div>
+      <div class="hint" id="hint"></div>
+      <div class="toast" id="toast" hidden></div>
+    </div>
+  </section>
+
+  <section class="panel" id="right">
+    <div class="rbar"><button class="png" id="pngcharts" data-i18n-title="Download the charts as an image" title="Descargar los gráficos como imagen">PNG</button></div>
+    <div id="detail"></div>
+  </section>
+</main>
+
+
+
+<section id="obs">
+  <div class="ogroup g-obs">
+    <div class="ghead"><a class="glink" href="../sa-view/"><span data-i18n="Observed">Observado</span> <span aria-hidden="true">↗</span></a><small><span data-i18n="GOES-East">GOES-Este</span> · <a href="../sa-view/" data-i18n="Open the satellite viewer">Abrir el visor satelital</a></small></div>
+  <div class="panel">
+    <div class="ph">
+      <h3><span data-i18n="Observed satellite">Satélite observado</span><button class="help" data-help="goes" aria-label="?">?</button></h3>
+      <div class="ctl">
+        <div class="seg" id="goesband"><button data-b="c13" class="on">IR</button><button data-b="c02">VIS</button></div>
+        <button class="play" id="goesplay" aria-label="play">▶</button>
+        <input type="range" id="goesslider" min="0" max="0" value="0" aria-label="frame">
+        <button class="dl" id="goesdl" data-i18n="Download animation">Descargar animación</button>
+      </div>
+      <div class="ts" id="goests"></div>
+    </div>
+    <div class="omap"><div id="goesmap" class="mapc"></div><div class="legend" id="goesleg"></div></div>
+  </div>
+  </div>
+  <div class="ogroup g-fc">
+    <div class="ghead"><a class="glink" href="../wxvec/"><span data-i18n="Forecast">Pronóstico</span> <span aria-hidden="true">↗</span></a><small><span data-i18n="WRF-GFS deterministic run, 3 km">Corrida determinística WRF-GFS, 3 km</span> · <a href="../wxvec/" data-i18n="Open the deterministic viewer">Abrir el visor determinístico</a></small></div>
+    <div class="fcpair">
+  <div class="panel">
+    <div class="ph">
+      <h3><span data-i18n="Simulated clouds (WRF-GFS IR)">Nubes simuladas (IR, WRF-GFS)</span><button class="help" data-help="wrfloop" aria-label="?">?</button></h3>
+      <div class="ctl">
+        <button class="play" id="wrfplay" aria-label="play">▶</button>
+        <input type="range" id="wrfslider" min="0" max="0" value="0" aria-label="frame">
+        <button class="dl" id="wrfdl" data-i18n="Download animation">Descargar animación</button>
+      </div>
+      <div class="ts" id="wrfts"></div>
+    </div>
+    <div class="omap"><div id="wrfmap" class="mapc"></div><div class="legend" id="wrfleg"></div></div>
+  </div>
+  <div class="panel">
+    <div class="ph">
+      <h3><span data-i18n="Simulated rain (WRF-GFS)">Lluvia simulada (WRF-GFS)</span><button class="help" data-help="rainpanel" aria-label="?">?</button></h3>
+      <div class="ctl">
+        <button class="dl" id="raindl" data-i18n="Download animation">Descargar animación</button>
+      </div>
+      <div class="ts" id="raints"></div>
+    </div>
+    <div class="omap"><div id="rainmap" class="mapc"></div><div class="legend" id="rainleg"></div></div>
+  </div>
+    </div>
+  </div>
+</section>
+<div id="pop" role="dialog" hidden></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<p class="copy" style="padding-bottom:0"><a href="../wrf-datos/" data-i18n="Download the forecast data (NetCDF, GeoTIFF, per-canton CSV)">Descargar los datos del pronóstico (NetCDF, GeoTIFF, CSV por cantón)</a></p>
+<script src="config.js"></script>
+<script src="i18n.js"></script>
+<script src="help.js"></script>
+<script src="app.js"></script>
+<script src="obs.js"></script>
+<script src="png.js"></script>
+<div id="copy" class="copy"></div>
+<script src="copyright.js"></script>
+</body>
+</html>
