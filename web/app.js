@@ -76,6 +76,7 @@ async function loadCycle(c) {
   const base = `data/${c}/`;
   const [meta, fb] = await Promise.all([getJSON(base + 'meta.json'), getBytes(base + 'fields.bin.gz')]);
   S.meta = meta; S.fields = u16(fb); S.blocks = {};
+  const nm = document.getElementById('nmem'); if (nm) nm.textContent = meta.members.length;
   S.rivers = meta.rivers ? await getJSON(base + 'rivers.json').catch(() => null) : null;
   S.cser = await getJSON(base + 'cantons.json').catch(() => null);      // canton-mean series (newer cycles only)
   mergeRivers();
@@ -160,7 +161,8 @@ function applyLang() {
 function renderHeader() {
   const f = fmt({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   // The WRF group header already names the ensemble, resolution and members; the stamp keeps the run time.
-  $('stamp').textContent = `${t('WRF run initialized')} ${f.format(initLocal())} (${S.meta.init.slice(11, 13)}Z)`;
+  $('stamp').textContent = `${t('WRF run initialized')} ${f.format(initLocal())} (${S.meta.init.slice(11, 13)}Z)`
+    + (S.meta.lag ? ` · ${t('updated with the {h}Z run', { h: S.meta.lag.slice(8, 10) })}` : '');
 }
 function renderSummary() {
   $('disc').innerHTML = t('disclaimer');
@@ -586,7 +588,8 @@ async function refreshDetail() {
     el.insertAdjacentHTML('beforeend', `<p class="note">${t('wind note')}</p>`);
   } else if (isProb(S.prod)) {
     el.appendChild(probChart(probVals));
-    el.insertAdjacentHTML('beforeend', `<p class="note">${t('likelihood note')}</p>`);
+    const n = S.meta.members.length;
+    el.insertAdjacentHTML('beforeend', `<p class="note">${t('likelihood note', { n, p: Math.round(1000 / n) / 10 })}</p>`);
   } else {
     el.insertAdjacentHTML('beforeend', key);
     el.appendChild(bandChart(t('Hourly rain (mm)'), xs, ser.r10, ser.r50, ser.r90, { floor: 2, unit: 'mm', help: 'hourly' }));

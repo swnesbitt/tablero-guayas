@@ -174,7 +174,8 @@ function showWrf(i) {
   $('wrfts').textContent = wrfLabel(i, 'Simulated IR');
   $('raints').textContent = wrfLabel(i, 'Hourly rain');
 }
-const wrfLabel = (i, what) => `WRF-GFS 3 km · ${t(what || 'Simulated IR')} · ${S.meta.init.slice(0, 10)} ${S.meta.init.slice(11, 13)}Z · +${i + 1} h · ${fmtL(new Date(S.meta.wrfloop.times[i]))}`;
+const wrfInit = () => S.meta.wrfloop.init || S.meta.init;    // the loop may come from the 6 h later (time-lagged) run
+const wrfLabel = (i, what) => `WRF-GFS 3 km · ${t(what || 'Simulated IR')} · ${wrfInit().slice(0, 10)} ${wrfInit().slice(11, 13)}Z · +${i + 1} h · ${fmtL(new Date(S.meta.wrfloop.times[i]))}`;
 
 function goesLegend() {
   const el = $('goesleg'); if (!el) return;
@@ -205,7 +206,7 @@ const FONT = '"Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe U
 function exportMeta(kind) {
   if (kind === 'goes') return { group: t('Observed'), gc: EXP.obs, title: t('Observed satellite') + ` · GOES-East ${O.sat.bands[O.band].label}`,
     time: fmtL(satDate(O.gtimes[O.gi])) + ` (${O.gi + 1}/${O.gtimes.length})`, legend: O.band === 'c02' ? 'vis' : 'ir' };
-  const init = `${S.meta.init.slice(0, 10)} ${S.meta.init.slice(11, 13)}Z`;
+  const init = `${wrfInit().slice(0, 10)} ${wrfInit().slice(11, 13)}Z`;
   return { group: t('Forecast'), gc: EXP.fc,
     title: (kind === 'rain' ? t('Simulated rain (WRF-GFS)') : t('Simulated clouds (WRF-GFS IR)')) + ` · ${t('initialized')} ${init}`,
     time: `+${O.wi + 1} h · ${fmtL(new Date(S.meta.wrfloop.times[O.wi]))}`, legend: kind === 'rain' ? 'rain' : 'ir' };

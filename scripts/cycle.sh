@@ -17,5 +17,9 @@ flock -w 1800 9 || { echo "lock busy"; exit 1; }
 out=$($P scripts/build.py "$@" 2>&1); rc=$?
 echo "$out"
 [ $rc -eq 0 ] || exit $rc
-if echo "$out" | grep -q ": done ("; then ./scripts/deploy.sh; fi
+if echo "$out" | grep -q ": done ("; then
+  # Instagram images + caption for the new cycle, held for approval (social/post.json: pending)
+  $P scripts/social.py || echo "social images FAILED (not fatal)"
+  ./scripts/deploy.sh
+fi
 find logs -name 'cycle-*.out' -mtime +7 -delete

@@ -119,6 +119,7 @@
     if (G.sort === 'abc') rows.sort((a, b) => a.p.seat.localeCompare(b.p.seat, 'es'));
     const body = rows.map(({ p, i }) => `<tr data-p="${i}" tabindex="0" title="${esc(T('click'))}"><td class="place">${esc(p.seat)}${p.seat === p.canton ? '' : `<small>${T('canton')} ${esc(p.canton)}</small>`}</td>` +
       keep.map((x, j) => `<td class="${band(j)}">${pill(m.p50[i][x.i], m.p90[i][x.i], m.pge25[i][x.i])}</td>`).join('') + '</tr>').join('');
+    host.dataset.cycle = G.cycle;                          // png.js names the export by it
     const cyc = `${G.cycle.slice(6, 8)}/${G.cycle.slice(4, 6)} ${G.cycle.slice(8)}Z`;
     const attrib = [d.models.grand && d.models.grand.attribution, d.provenance].filter(Boolean).join(' · ');
     host.innerHTML =
@@ -126,7 +127,7 @@
       `<label class="g10sort"><span>${T('sort')}</span><select id="g10sortsel">` +
       [['def', 'sdef'], ['wet', 'swet'], ['abc', 'sabc']].map(([v, k]) => `<option value="${v}"${v === G.sort ? ' selected' : ''}>${T(k)}</option>`).join('') +
       `</select></label></div>` +
-      `<div class="g10key"><span class="g10pill" aria-hidden="true"><span class="k2">12</span><span class="k3">31</span></span> ${T('how')}${helpBtn('g10pill')}` +
+      `<div class="g10key"><span class="g10pill" aria-hidden="true"><span class="k2">12</span><span class="k3">31</span></span> <span>${T('how')}</span>${helpBtn('g10pill')}` +
       `<span class="g10scale">${['< 1', '1–10', '10–25', '25–50', '50–100', '≥ 100'].map((s, k) => `<span class="k${k}">${s}</span>`).join('')}</span></div>` +
       `<div class="g10tw"><table class="g10t"><thead>` +
       `<tr class="band"><th class="place"></th>${nw ? `<th colspan="${nw}" class="wrf">${T('wrf')}</th>` : ''}${nm ? `<th colspan="${nm}">${T('mid')}</th>` : ''}${nl ? `<th colspan="${nl}" class="late">${T('late')}${helpBtn('g10late')}</th>` : ''}</tr>` +

@@ -323,7 +323,7 @@
 </section>
 
 <main>
-  <div class="ghead"><a class="glink" href="../wxvec-ens/"><span data-i18n="University of Illinois WRF ensemble · Next 3 days">Universidad de Illinois Ensamble WRF · Próximos 3 días</span> <span aria-hidden="true">↗</span></a><small><span data-i18n="3 km, 10 members">3 km, 10 miembros</span> · <a href="../wxvec-ens/" data-i18n="Open the ensemble viewer">Abrir el visor del ensamble</a></small></div>
+  <div class="ghead"><a class="glink" href="../wxvec-ens/"><span data-i18n="University of Illinois WRF ensemble · Next 3 days">Universidad de Illinois Ensamble WRF · Próximos 3 días</span> <span aria-hidden="true">↗</span></a><small>3 km, <span id="nmem">11</span> <span data-i18n="members">miembros</span> · <a href="../wxvec-ens/" data-i18n="Open the ensemble viewer">Abrir el visor del ensamble</a></small></div>
   <section class="panel" id="left">
     <div class="ph">
       <h3 class="hrow"><span><span data-i18n="Period (Ecuador time)">Período (hora de Ecuador)</span><button class="help" data-help="period" aria-label="?">?</button></span><button class="png" id="pngtable" data-i18n-title="Download the canton table as an image" title="Descargar la tabla de cantones como imagen">PNG</button></h3>
@@ -359,13 +359,6 @@
   </section>
 </main>
 
-<section id="glob10" class="ogroup g-glob" aria-labelledby="g10title">
-  <div class="ghead"><a class="glink" href="../ens-view/"><span id="g10title">Ensambles globales · Próximos 10 días</span> <span aria-hidden="true">↗</span></a><small><span id="g10sub">5 modelos, unos 200 miembros</span> · <a href="../ens-view/" id="g10link">Abrir el visor de ensambles globales</a></small></div>
-  <div class="panel">
-    <div class="ph"><h3><span id="g10h">Lluvia diaria por cabecera cantonal (07:00 a 07:00, hora de Ecuador)</span><button class="help" data-help="g10" aria-label="?" aria-expanded="false">?</button></h3></div>
-    <div id="g10"></div>
-  </div>
-</section>
 
 <section id="obs">
   <div class="ogroup g-obs">
@@ -410,6 +403,13 @@
     <div class="omap"><div id="rainmap" class="mapc"></div><div class="legend" id="rainleg"></div></div>
   </div>
     </div>
+  </div>
+</section>
+<section id="glob10" class="ogroup g-glob" aria-labelledby="g10title">
+  <div class="ghead"><a class="glink" href="../ens-view/"><span id="g10title">Ensambles globales · Próximos 10 días</span> <span aria-hidden="true">↗</span></a><small><span id="g10sub">5 modelos, unos 200 miembros</span> · <a href="../ens-view/" id="g10link">Abrir el visor de ensambles globales</a></small></div>
+  <div class="panel">
+    <div class="ph"><h3 class="hrow"><span><span id="g10h">Lluvia diaria por cabecera cantonal (07:00 a 07:00, hora de Ecuador)</span><button class="help" data-help="g10" aria-label="?" aria-expanded="false">?</button></span><button class="png" id="pngg10" data-i18n-title="Download the 10-day table as an image" title="Descargar la tabla de 10 días como imagen">PNG</button></h3></div>
+    <div id="g10"></div>
   </div>
 </section>
 <div id="pop" role="dialog" hidden></div>

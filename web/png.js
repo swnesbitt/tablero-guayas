@@ -7,22 +7,23 @@ const PC = { bg: '#fbfbfa', panel: '#ffffff', ink: '#15150f', ink2: '#55554c', l
 const PFONT = '"Source Sans 3", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 const SC = 2;                                            // export at 2x for sharp text
 
-function frame(body, title, file) {
+function frame(body, title, file, opt = {}) {
+  const band = opt.band || t('WRF ensemble').toUpperCase(), color = opt.color || PC.ens, stamp = opt.stamp || $('stamp').textContent;
   const pad = 18 * SC, top = 86 * SC, foot = 58 * SC;
   const m = document.createElement('canvas').getContext('2d');           // size the frame to its longest line
   m.font = `600 ${17 * SC}px ${PFONT}`; let need = m.measureText(title).width;
-  m.font = `${12.5 * SC}px ${PFONT}`; need = Math.max(need, m.measureText($('stamp').textContent).width);
+  m.font = `${12.5 * SC}px ${PFONT}`; need = Math.max(need, m.measureText(stamp).width);
   m.font = `${11 * SC}px ${PFONT}`;
   need = Math.max(need, m.measureText(t('Unofficial forecast') + ' · ' + t('Always check INAMHI') + ' · elnino-ec.climas.illinois.edu/tablero-guayas').width + 50 * SC);
   const W = Math.ceil(Math.max(body.width + 2 * pad, need + 2 * pad, 560 * SC)), H = top + body.height + foot;
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
   x.fillStyle = PC.bg; x.fillRect(0, 0, W, H);
-  x.fillStyle = PC.ens; x.fillRect(0, 0, W, 5 * SC);
+  x.fillStyle = color; x.fillRect(0, 0, W, 5 * SC);
   x.textBaseline = 'top';
-  x.fillStyle = PC.ens; x.font = `700 ${12 * SC}px ${PFONT}`; x.fillText(t('WRF ensemble').toUpperCase(), pad, 16 * SC);
+  x.fillStyle = color; x.font = `700 ${12 * SC}px ${PFONT}`; x.fillText(band, pad, 16 * SC);
   x.fillStyle = PC.ink; x.font = `600 ${17 * SC}px ${PFONT}`; x.fillText(title, pad, 34 * SC);
-  x.fillStyle = PC.ink2; x.font = `${12.5 * SC}px ${PFONT}`; x.fillText($('stamp').textContent, pad, 58 * SC);
+  x.fillStyle = PC.ink2; x.font = `${12.5 * SC}px ${PFONT}`; x.fillText(stamp, pad, 58 * SC);
   const bx = Math.round((W - body.width) / 2);
   x.drawImage(body, bx, top);
   x.strokeStyle = PC.line; x.lineWidth = SC; x.strokeRect(bx + 0.5, top + 0.5, body.width - 1, body.height - 1);
@@ -137,6 +138,32 @@ async function pngCharts() {
   frame(body, `${where} · ${prodLabel(S.prod)}`, `climas_tablero_${slug}_${S.prod}_${S.cycle}.png`);
 }
 
+/* (4) The 10-day global ensemble table (ens10.js) for the model on screen: key, every column
+ * (the panel scrolls sideways on a phone), notes and attribution; light theme whatever the page shows. */
+async function pngGlob() {
+  if (!window.html2canvas || !document.querySelector('#g10 .g10t')) return;
+  const host = $('g10'), tw = host.querySelector('.g10t').scrollWidth + 24;
+  const body = await html2canvas(host, { scale: SC, backgroundColor: PC.panel, width: tw, windowWidth: Math.max(tw + 40, innerWidth),
+    height: host.scrollHeight + 400,
+    ignoreElements: (el) => skip(el) || (el.classList && el.classList.contains('g10bar')),
+    onclone: (doc) => {
+      doc.documentElement.removeAttribute('data-theme');
+      const st = doc.createElement('style');                     // html2canvas splits letter-spaced text into gaps
+      st.textContent = '#g10 *{letter-spacing:0!important;font-variant-numeric:normal!important;font-kerning:none!important;font-variant-ligatures:none!important} #g10 .g10key{white-space:nowrap}';
+      doc.head.appendChild(st);
+      const g = doc.getElementById('g10'); g.style.width = tw + 'px';
+      doc.querySelector('.g10tw').style.overflow = 'visible';
+      doc.querySelectorAll('.g10t .place').forEach((e) => (e.style.position = 'static'));
+    } });
+  const trim = document.createElement('canvas');                // drop the slack below the notes
+  const h = Math.min(body.height, Math.ceil((host.scrollHeight - host.querySelector('.g10bar').offsetHeight) * SC) + 8 * SC);
+  trim.width = body.width; trim.height = h; trim.getContext('2d').drawImage(body, 0, 0);
+  const sel = (host.querySelector('.g10seg button.on') || {}).dataset || {};
+  const stamp = (host.querySelector('.g10t th.place small') || {}).textContent || '';
+  frame(trim, $('g10h').textContent, `climas_tablero_10dias_${sel.m || 'grand'}_${host.dataset.cycle || ''}.png`,
+    { band: $('g10title').textContent.toUpperCase(), color: '#5b3f99', stamp });
+}
+
 READY.then(() => {
   const busy = (btn, fn) => async () => {
     const old = btn.textContent; btn.disabled = true; btn.textContent = '…';
@@ -146,4 +173,5 @@ READY.then(() => {
   $('pngtable').onclick = busy($('pngtable'), pngTable);
   $('pngmap').onclick = busy($('pngmap'), pngMap);
   $('pngcharts').onclick = busy($('pngcharts'), pngCharts);
+  if ($('pngg10')) $('pngg10').onclick = busy($('pngg10'), pngGlob);
 });

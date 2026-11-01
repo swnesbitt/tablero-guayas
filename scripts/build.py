@@ -9,7 +9,8 @@
 Writes under DATA/data/: static/ (cantons, seats, rivers) once, and per cycle
 meta.json, fields.bin.gz and point blocks pt_<by>_<bx>.bin.gz.  A cycle is
 rebuilt when more members are available than at its last build (the AI members
-are separate jobs and often finish later).
+are separate jobs and often finish later, and the time-lagged 06Z/18Z GFS-ARG
+member arrives about an hour after the 00Z/12Z ensemble).
 """
 import time, urllib.error
 import argparse, datetime as dt, glob, gzip, json, os, re, sys, tempfile, urllib.request, html
@@ -49,6 +50,19 @@ def core(c):
 
 CORE = CORE_NEW
 AI = [("aifs", "arg"), ("aigfs", "arg")]
+# Time-lagged member: the operational GFS-ARG control started 6 h later (the 06Z run for the 00Z cycle,
+# 18Z for 12Z).  Its first 6 h, before it starts, are filled from this cycle's gfs-arg (same physics).
+LAG = ("gfs", "arglag6")
+LAG_H = 6
+LAG_SWITCH = "2026110100"
+
+
+def lags(c):
+    return [LAG] if str(c) >= LAG_SWITCH else []
+
+
+def lag_cycle(c):
+    return (dt.datetime.strptime(c, "%Y%m%d%H") + dt.timedelta(hours=LAG_H)).strftime("%Y%m%d%H")
 PERIODS = [(0, 24), (24, 48), (48, 72), (0, 72)]
 # Accumulation days start at 17 local for the 12Z run and 05 local for the 00Z run (both f10);
 # the run ends at f72, so Day 3 is short.
@@ -83,17 +97,21 @@ def log(*a):
 
 
 def member_dir(c, drv, m):
+    if (drv, m) == LAG:
+        return member_dir(lag_cycle(c), "gfs", "arg")
     if drv in ("gfs", "ifs") and m == "arg":
         return f"{EC2}/fcsts/{c}-WRF4.7.1-{drv.upper()}-GUAYAS2-ARG"
     return f"{EC2}/ens/fcsts/{c}-{drv}-{m}"
 
 
 def files(c, drv, m):
-    return sorted(glob.glob(f"{member_dir(c, drv, m)}/wrfout_d02_{c[:4]}-*"))
+    y = lag_cycle(c)[:4] if (drv, m) == LAG else c[:4]
+    return sorted(glob.glob(f"{member_dir(c, drv, m)}/wrfout_d02_{y}-*"))
 
 
 def complete(c, drv, m):
-    return len(files(c, drv, m)) >= run_hours(c) + 1
+    need = run_hours(c) + 1 - (LAG_H if (drv, m) == LAG else 0)
+    return len(files(c, drv, m)) >= need
 
 
 def latest_cycle():
@@ -532,13 +550,19 @@ SYS = ("You write very short forecast briefings for emergency managers of the Pr
        "Spell canton names exactly as given. Plain prose only: no markdown, lists, tables or headings. No disclaimer.")
 
 
-def briefing(init, nm, table, must=()):
+def briefing(init, nm, table, must=(), lag=None):
     cfg = env()
     loc = lambda h: (init + dt.timedelta(hours=h + TZ_H)).strftime("%a %d %b %H:%M")
     head = (f"WRF 3 km ensemble ({nm} members) initialized {init:%Y-%m-%d %H}Z. Local time is UTC-5. "
             + ", ".join(f"Day {k + 1} = {loc(a)} to {loc(b)} local ({b - a} h)" for k, (a, b) in enumerate(PERIODS[:3]))
             + (". Day 3 is shorter than 24 h because the forecast ends; say so if you mention Day 3 totals."
                if PERIODS[2][1] - PERIODS[2][0] < 24 else "."))
+    if lag:   # (lag cycle, UTC time its run finished)
+        lc, t = lag
+        head += (f" This is an updated forecast: the ensemble now includes an 11th, time-lagged member, the GFS-driven WRF run "
+                 f"initialized at {lc[8:10]}Z, which finished at {t:%H:%M} UTC ({t + dt.timedelta(hours=TZ_H):%H:%M} Ecuador time). "
+                 "Begin paragraph 1 with one short sentence saying the forecast was updated with this time-lagged WRF run, "
+                 "giving its finish time in Ecuador time.")
     usr = (f"{head}\n\n{table}\n\n"
            "Write exactly two paragraphs, 180 words in total at most. Do not discuss past forecasts, verification "
            "or observed rain.\n"
@@ -732,12 +756,14 @@ RAIN_LV = [1, 2.5, 5, 10, 15, 20, 25, 50, 100]
 RAIN_C = ["#e3f0fb", "#c6dff5", "#9ec9ec", "#6fabdf", "#4a8fd1", "#2f74bf", "#f5d327", "#f08a1c", "#d7261e"]
 
 
-def wrf_loop(c, od):
-    """Hourly PNG frames of simulated IR (OLR brightness temperature) with hourly rain, deterministic WRF-GFS."""
+def wrf_loop(c, od, lagged=False):
+    """Hourly PNG frames of simulated IR (OLR brightness temperature) with hourly rain, deterministic WRF-GFS.
+    With lagged, from the 6 h later GFS-ARG control (the time-lagged member), the freshest run available."""
     from PIL import Image
     sys.path.insert(0, "/data/keeling/a/snesbitt/python/goes-view")
     from goesview import config as gvc
-    fs = files(c, "gfs", "arg")[:NH + 1]
+    src = lag_cycle(c) if lagged else c
+    fs = files(src, "gfs", "arg")[:NH + 1]
     if len(fs) < NH + 1:
         return None
     with Dataset(fs[0]) as nc:
@@ -774,7 +800,7 @@ def wrf_loop(c, od):
         for nm, arr in ((f"ir{k:02d}.png", img), (f"r{k:02d}.png", rim)):
             Image.fromarray(arr[::-1]).save(wd / ".tmp.png", optimize=True)
             os.chmod(wd / ".tmp.png", 0o644); os.replace(wd / ".tmp.png", wd / nm)
-        times.append((dt.datetime.strptime(c, "%Y%m%d%H") + dt.timedelta(hours=k)).strftime("%Y-%m-%dT%H:%MZ"))
+        times.append((dt.datetime.strptime(src, "%Y%m%d%H") + dt.timedelta(hours=k)).strftime("%Y-%m-%dT%H:%MZ"))
     sy0, sy1 = merc_y(la[0, 0]), merc_y(la[-1, 0])
     dy = (sy1 - sy0) / (ny - 1); dlon = (lo[0, -1] - lo[0, 0]) / (nx - 1)
     bottom, top = inv_merc(sy0 - dy / 2), inv_merc(sy1 + dy / 2)
@@ -783,7 +809,8 @@ def wrf_loop(c, od):
     return {"corners": [[float(left), float(top)], [float(right), float(top)], [float(right), float(bottom)], [float(left), float(bottom)]],
             "times": times, "ir": [f"wrf/ir{k:02d}.png" for k in range(1, len(times) + 1)],
             "rain": [f"wrf/r{k:02d}.png" for k in range(1, len(times) + 1)],
-            "box": LOOP_BOX, "run": os.path.basename(member_dir(c, "gfs", "arg"))}
+            "box": LOOP_BOX, "run": os.path.basename(member_dir(src, "gfs", "arg")),
+            "init": dt.datetime.strptime(src, "%Y%m%d%H").strftime("%Y-%m-%dT%H:%MZ")}
 
 
 # ---------------------------------------------------------------- main
@@ -797,7 +824,7 @@ def main():
     c = a.cycle or latest_cycle()
     if not c:
         log("no complete cycle"); return 0
-    mem = [(d, m) for d, m in core(c) + AI if complete(c, d, m)]
+    mem = [(d, m) for d, m in core(c) + AI + lags(c) if complete(c, d, m)]
     od = DATA / "data" / c
     done = od / ".complete"
     init = dt.datetime.strptime(c, "%Y%m%d%H")
@@ -820,7 +847,13 @@ def main():
 
     R, W = [], []
     for d, m in mem:
-        r, w = read_member(files(c, d, m), sl); R.append(r); W.append(w)
+        if (d, m) == LAG:              # hours 0-5 from this cycle's gfs-arg, the rest from the 6 h later run
+            k = mem.index(("gfs", "arg"))
+            r, w = read_member(files(c, d, m)[:NH - LAG_H + 1], sl)
+            r = np.concatenate([R[k][:LAG_H], r]); w = np.concatenate([W[k][:LAG_H], w])
+        else:
+            r, w = read_member(files(c, d, m), sl)
+        R.append(r); W.append(w)
         log(f"  read {d}-{m}")
     R = np.stack(R); W = np.stack(W)            # (nm,72,ny,nx)
     nm = len(mem)
@@ -880,7 +913,10 @@ def main():
             v = R[:, h0:h1].sum(1)[:, msk].mean(1)
             per.append([round(float(q(v, 50)), 1), round(float(q(v, 90)), 1),
                         *[int(round(100 * (v >= t).mean())) for t in THR]])
-        rows.append({"id": cn, "name": seats[cn]["name"], "region": REGION_OF.get(cn), "per": per})
+        # first 07-07 Ecuador day (12-12 UTC, the global ensembles' day): median, P90 of the canton total
+        v = R[:, wins[0][0]:wins[0][1]].sum(1)[:, msk].mean(1)
+        rows.append({"id": cn, "name": seats[cn]["name"], "region": REGION_OF.get(cn), "per": per,
+                     "d77": [round(float(q(v, 50)), 1), round(float(q(v, 90)), 1)]})
         lines.append(seats[cn]["name"] + f" [{REGION_OF.get(cn)}]: " + "; ".join(
             f"day{i + 1} median {p[0]}mm p90 {p[1]}mm chance>=50mm {p[3]}% chance>=100mm {p[4]}%"
             for i, p in enumerate(per[:3])))
@@ -940,12 +976,16 @@ def main():
         log("summary: reused")
     elif not a.no_summary:
         try:
-            summary = briefing(init, nm, table, must)
+            lag = None
+            if LAG in mem:
+                t = dt.datetime.utcfromtimestamp(os.path.getmtime(files(c, *LAG)[NH - LAG_H]))
+                lag = (lag_cycle(c), t)
+            summary = briefing(init, nm, table, must, lag)
         except Exception as e:                      # the page shows "summary unavailable"
             log(f"summary failed: {e}")
 
     try:
-        wloop = wrf_loop(c, od)
+        wloop = wrf_loop(c, od, LAG in mem) or wrf_loop(c, od)
     except Exception as e:
         log(f"wrf loop failed: {e}"); wloop = None
     sy0, sy1 = merc_y(la[0, 0]), merc_y(la[-1, 0])
@@ -954,7 +994,7 @@ def main():
     left, right = lo[0, 0] - dlon / 2, lo[0, -1] + dlon / 2
     loc = lambda h: (init + dt.timedelta(hours=h + TZ_H)).strftime("%Y-%m-%dT%H:%M")
     meta = {"cycle": c, "init": init.strftime("%Y-%m-%dT%H:%MZ"), "generated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"),
-            "members": [f"{d}-{m}" for d, m in mem], "tz_h": TZ_H, "nh": NH,
+            "members": [f"{d}-{m}" for d, m in mem], "lag": lag_cycle(c) if LAG in mem else None, "tz_h": TZ_H, "nh": NH,
             "periods": [{"h0": h0, "h1": h1, "hours": h1 - h0, "start_local": loc(h0), "end_local": loc(h1)} for h0, h1 in PERIODS],
             "grid": {"ny": ny, "nx": nx, "blk": BLK, "lat0": float(la[0, 0]), "lat1": float(la[-1, 0]),
                      "lon0": float(lo[0, 0]), "lon1": float(lo[0, -1]),

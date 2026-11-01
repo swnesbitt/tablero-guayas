@@ -3,7 +3,7 @@
 const I18N = {
   es: {
     'Guayas Dashboard': 'Tablero de Guayas',
-    'Rain, wind and rivers for the days ahead': 'Lluvia, viento y ríos para los próximos días', 'WRF run initialized': 'Corrida WRF inicializada',
+    'Rain, wind and rivers for the days ahead': 'Lluvia, viento y ríos para los próximos días', 'WRF run initialized': 'Corrida WRF inicializada', 'updated with the {h}Z run': 'actualizada con la corrida de las {h}Z',
     'Flag of Guayas Province': 'Bandera de la Provincia del Guayas',
     'Cycle': 'Ciclo', 'Theme': 'Tema',
     'Forecast summary': 'Resumen del pronóstico',
@@ -33,13 +33,13 @@ const I18N = {
     'Peak daily flow': 'Caudal diario máximo',
     'wind note': 'WSPD10MAX: máxima velocidad del viento a 10 m en cada paso del modelo durante la hora. No es una ráfaga medida.',
     'river note': 'GEOGLOWS v2 (impulsado por IFS ENS, 51 miembros). El modelo sobrestima el caudal en esta cuenca: use percentiles y períodos de retorno, calculados contra su propio registro 1940–presente, más que los m³/s.',
-    'likelihood note': 'Con 10 miembros, cada miembro equivale a 10 %.',
+    'likelihood note': 'Con {n} miembros, cada miembro equivale a {p} %.',
     'Loading…': 'Cargando…',
     'disclaimer': '<a href="aviso-legal.html">Pronóstico no oficial del Departamento de Clima, Meteorología y Ciencias Atmosféricas, Universidad de Illinois</a>. Consulte siempre los avisos y alertas oficiales del <a href="https://www.inamhi.gob.ec/" target="_blank" rel="noopener">INAMHI</a>.',
     'Plain text': 'Texto plano',
     'HOW TO USE': 'CÓMO USAR', 'Canton average': 'Promedio del cantón', 'Point forecast': 'Pronóstico puntual',
     'cantonavg note': 'Promedio de todo el cantón: suaviza los extremos, así que el máximo local puede ser mayor. Haga clic en el mapa para ver un punto concreto.',
-    'point note': 'Pronóstico para un solo punto de la cuadrícula de 3 km. Haga clic en un cantón de la lista para ver su promedio.', '24-hour periods ({h}–{h})': 'Períodos de 24 h ({h}–{h})', '12-hour periods (05–17, 17–05)': 'Períodos de 12 h (05–17, 17–05)', 'Canton mean, mm:': 'Promedio del cantón, mm:', 'WHO WE ARE': 'QUIÉNES SOMOS', 'Download the canton table as an image': 'Descargar la tabla de cantones como imagen',
+    'point note': 'Pronóstico para un solo punto de la cuadrícula de 3 km. Haga clic en un cantón de la lista para ver su promedio.', '24-hour periods ({h}–{h})': 'Períodos de 24 h ({h}–{h})', '12-hour periods (05–17, 17–05)': 'Períodos de 12 h (05–17, 17–05)', 'Canton mean, mm:': 'Promedio del cantón, mm:', 'WHO WE ARE': 'QUIÉNES SOMOS', 'Download the canton table as an image': 'Descargar la tabla de cantones como imagen', 'Download the 10-day table as an image': 'Descargar la tabla de 10 días como imagen',
     'Download the map as an image': 'Descargar el mapa como imagen', 'Download the charts as an image': 'Descargar los gráficos como imagen',
     'Always check INAMHI': 'Consulte siempre al INAMHI', 'Canton rainfall (mm)': 'Lluvia por cantón (mm)',
     'Could not create the image.': 'No se pudo crear la imagen.',
@@ -91,5 +91,5 @@ const EN_LONG = {
   'summaryfoot': 'Generated automatically from the WRF ensemble and GEOGLOWS. Not an official warning.',
   'wind note': 'WSPD10MAX: the highest 10 m wind speed at any model time step during the hour. Not a measured gust.',
   'river note': 'GEOGLOWS v2 (driven by IFS ENS, 51 members). The model overestimates flow in this basin: rely on percentiles and return periods, computed against its own 1940–present record, rather than on m³/s.',
-  'likelihood note': 'With 10 members, each member counts as 10%.',
+  'likelihood note': 'With {n} members, each member counts as {p}%.',
 };
