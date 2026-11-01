@@ -34,7 +34,8 @@
       pwrf: 'Ensamble WRF UIUC 3 km (P10, mediana, P90)', pmem: 'miembros', pload: 'Cargando los miembros…',
       pfail: 'No se pudieron cargar los miembros.', pmm: 'mm en el día', pmmacc: 'mm acumulados',
       pnote: 'Cada línea delgada es un miembro de un ensamble global; el negro es el gran ensamble y el azul, el ensamble WRF de la Universidad de Illinois en la celda de 3 km de la ciudad. Días de 07:00 a 07:00, hora de Ecuador.',
-      pread: (d, g, w) => `${d}: gran ensamble ${g}` + (w ? ` · WRF UIUC ${w}` : ''),
+      pread: (d, g, w) => `${d}: ${/^[0-9–]/.test(g) ? 'gran ensamble ' : ''}${g}` + (w ? ` · WRF UIUC ${w}` : ''),
+      pfocus: 'Haga clic en un ensamble de la leyenda para destacarlo.', punfocus: 'Haga clic de nuevo para ver todos.',
       days: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
       mon: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] },
     en: { title: 'Global ensembles · Next 10 days', link: 'Open the global ensemble viewer',
@@ -53,7 +54,8 @@
       pwrf: 'UIUC 3 km WRF ensemble (P10, median, P90)', pmem: 'members', pload: 'Loading the members…',
       pfail: 'The members could not be loaded.', pmm: 'mm in the day', pmmacc: 'mm accumulated',
       pnote: "Each thin line is one global ensemble member; black is the grand ensemble and blue the University of Illinois WRF ensemble at the city's 3 km cell. Days run 07:00 to 07:00 Ecuador time.",
-      pread: (d, g, w) => `${d}: grand ensemble ${g}` + (w ? ` · UIUC WRF ${w}` : ''),
+      pread: (d, g, w) => `${d}: ${/^[0-9–]/.test(g) ? 'grand ensemble ' : ''}${g}` + (w ? ` · UIUC WRF ${w}` : ''),
+      pfocus: 'Click an ensemble in the legend to highlight it.', punfocus: 'Click it again to show all.',
       days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       mon: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] },
   };
@@ -73,10 +75,12 @@
       G.cycle = c.cycle;
     } catch (e) { G.err = String(e); }
     render();
-    // #g10-<place id> opens that city's chart, so a link can point straight at it
+    // #g10-<place id>[:<ensemble>] opens that city's chart, optionally with one ensemble highlighted
     const h = decodeURIComponent(location.hash.slice(1));
     if (G.doc && h.startsWith('g10-')) {
-      const i = G.doc.places.findIndex((p) => p.id === h.slice(4));
+      const [id, f] = h.slice(4).split(':');
+      const i = G.doc.places.findIndex((p) => p.id === id);
+      if (f && (f === 'grand' || f === 'wrf' || ORDER.includes(f))) P.focus = f;
       if (i >= 0) openPop(i);
     }
   }
@@ -142,7 +146,8 @@
    * Global members: ens-view's per-model city CSVs (one column per member). WRF: the Tablero's own seats10.json
    * for the cycle on screen, members on the same 12-12 UTC days. Days are matched by their UTC start, and both
    * are accumulated from the first day shown, so the two sources share an origin. */
-  const P = { open: null, mode: 'daily', cache: {}, wrf: {}, hover: null };
+  // focus: null, 'grand', 'wrf' or a model key; clicking its legend entry fades the rest
+  const P = { open: null, mode: 'daily', cache: {}, wrf: {}, hover: null, focus: null };
   const MCOL = { ifs_ens: '#e07b24', aifs_ens: '#2f9e6a', gefs_p25: '#2f6fd1', aigefs_ens: '#8a55c9', icon_eps: '#d0435f' };
 
   function parseCSV(txt) {
@@ -249,29 +254,45 @@
       for (let t = 0; t <= ymax + 1e-6; t += step) svg += `<line x1="${L}" x2="${W0 - R}" y1="${Y(t)}" y2="${Y(t)}" class="g10grid"/><text x="${L - 6}" y="${Y(t) + 4}" class="g10ax" text-anchor="end">${t}</text>`;
       keep.forEach((x, j) => (svg += `<text x="${X(j)}" y="${H0 - 12}" class="g10ax" text-anchor="middle">${lab(x)}</text>`));
       svg += `<text x="12" y="${Tm + ph / 2}" class="g10ax" transform="rotate(-90 12 ${Tm + ph / 2})" text-anchor="middle">${acc ? T('pmmacc') : T('pmm')}</text><g clip-path="url(#g10clip)">`;
-      for (const s2 of series) svg += `<path d="${path(s2.v)}" stroke="${MCOL[s2.k]}" class="g10mem"/>`;
+      const F = P.focus, dim = (x) => (F && F !== x ? ' dim' : '');
+      // members: the focused model drawn last so it sits above the faded ones
+      const korder = ORDER.slice(1).filter((k) => k !== F).concat(ORDER.includes(F) && F !== 'grand' ? [F] : []);
+      for (const k of korder) {
+        const ss = series.filter((s2) => s2.k === k); if (!ss.length) continue;
+        svg += `<g class="g10m${dim(k)}${F === k ? ' hi' : ''}">` + ss.map((s2) => `<path d="${path(s2.v)}" stroke="${MCOL[k]}" class="g10mem"/>`).join('') + '</g>';
+      }
+      svg += `<g class="g10w${dim('wrf')}">`;
       if (w) {
         const ok = w.map((x, j) => (x ? j : -1)).filter((j) => j >= 0);
         if (ok.length > 1) svg += `<path d="M${ok.map((j) => `${X(j)},${Y(w[j][2])}`).join('L')}L${ok.slice().reverse().map((j) => `${X(j)},${Y(w[j][0])}`).join('L')}Z" class="g10wband"/>`;
         svg += `<path d="${path(w.map((x) => (x ? x[1] : NaN)))}" class="g10wline"/>` + ok.map((j) => `<circle cx="${X(j)}" cy="${Y(w[j][1])}" r="3.5" class="g10wdot"/>`).join('');
       }
+      svg += `</g><g class="g10g${dim('grand')}">`;
       svg += `<path d="${path(g.map((x) => x[0]))}" class="g10gq"/><path d="${path(g.map((x) => x[2]))}" class="g10gq"/><path d="${path(g.map((x) => x[1]))}" class="g10gm"/>`;
-      svg += g.map((x, j) => (isFinite(x[1]) ? `<circle cx="${X(j)}" cy="${Y(x[1])}" r="3.5" class="g10gdot"/>` : '')).join('') + '</g>';
+      svg += g.map((x, j) => (isFinite(x[1]) ? `<circle cx="${X(j)}" cy="${Y(x[1])}" r="3.5" class="g10gdot"/>` : '')).join('') + '</g></g>';
       const hx = P.hover;
       if (hx != null) svg += `<line x1="${X(hx)}" x2="${X(hx)}" y1="${Tm}" y2="${Tm + ph}" class="g10hl"/>`;
       keep.forEach((_, j) => (svg += `<rect x="${X(j) - pw / (2 * Math.max(n - 1, 1))}" y="${Tm}" width="${pw / Math.max(n - 1, 1)}" height="${ph}" class="g10hit" data-j="${j}"/>`));
       chart = svg + '</svg>';
       const f = (t) => (isFinite(t) ? Math.round(t) : '–'), trip = (t) => (t ? `${f(t[0])} · ${f(t[1])} · ${f(t[2])} mm` : '');
       const jj = hx != null ? hx : 0;
-      read = `<p class="g10read">${T('pread')(lab(keep[jj]), trip(g[jj]), w && w[jj] ? trip(w[jj]) : '')}</p>`;
+      let gtxt = trip(g[jj]);
+      if (P.focus && ORDER.slice(1).includes(P.focus)) {
+        const col = series.filter((s2) => s2.k === P.focus).map((s2) => s2.v[jj]);
+        gtxt = `${esc(d.models[P.focus].label)} ${trip([pct(col, 0.1), pct(col, 0.5), pct(col, 0.9)])}`;
+      }
+      read = `<p class="g10read">${T('pread')(lab(keep[jj]), gtxt, w && w[jj] ? trip(w[jj]) : '')}</p>`;
       const used = ORDER.slice(1).filter((k) => series.some((s2) => s2.k === k));
-      legend = `<div class="g10leg"><span><i class="lk" style="background:var(--g10k)"></i>${T('pgrand')}</span>` +
-        (w ? `<span><i class="lk" style="background:var(--ens)"></i>${T('pwrf')}</span>` : '') +
-        used.map((k) => `<span><i class="lm" style="background:${MCOL[k]}"></i>${esc(d.models[k].label)} · ${d.models[k].members} ${T('pmem')}</span>`).join('') + '</div>';
+      const lb = (f, sw, txt) => `<button type="button" class="g10lb${P.focus && P.focus !== f ? ' off' : ''}" data-f="${f}" aria-pressed="${P.focus === f}">${sw}${txt}</button>`;
+      legend = `<div class="g10leg" role="group" aria-label="${T('pfocus')}">` + lb('grand', '<i class="lk" style="background:var(--g10k)"></i>', T('pgrand')) +
+        (w ? lb('wrf', '<i class="lk" style="background:var(--ens)"></i>', T('pwrf')) : '') +
+        used.map((k) => lb(k, `<i class="lm" style="background:${MCOL[k]}"></i>`, `${esc(d.models[k].label)} · ${d.models[k].members} ${T('pmem')}`)).join('') + '</div>' +
+        `<p class="g10hint">${P.focus ? T('punfocus') : T('pfocus')}</p>`;
     }
     dlg.innerHTML = head + read + chart + legend + `<p class="g10note">${T('pnote')}</p>`;
     dlg.querySelector('.g10x').onclick = closePop;
     dlg.querySelectorAll('.g10mode button').forEach((b) => (b.onclick = () => { P.mode = b.dataset.v; renderPop(); }));
+    dlg.querySelectorAll('.g10lb').forEach((b) => (b.onclick = () => { P.focus = P.focus === b.dataset.f ? null : b.dataset.f; renderPop(); }));
     dlg.querySelectorAll('.g10hit').forEach((r) => (r.onmouseenter = () => { if (P.hover !== +r.dataset.j) { P.hover = +r.dataset.j; renderPop(); } }));
     if (!dlg.contains(document.activeElement)) dlg.querySelector('.g10x').focus({ preventScroll: true });
   }
