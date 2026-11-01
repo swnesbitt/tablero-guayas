@@ -783,6 +783,22 @@ def main():
             b = P[:, :, by:by + BLK, bx:bx + BLK]                   # (9,72,h,w)
             wbin(od / f"pt_{by // BLK}_{bx // BLK}.bin.gz", b.transpose(2, 3, 0, 1))   # (h,w,9,72)
 
+    # canton seats, per member, on 12-12 UTC days (07-07 Ecuador time): the same days as the global
+    # ensembles' city streams, so the 10-day popup can draw the WRF ensemble on their axis. Members,
+    # not percentiles, so the page can accumulate from whichever day it starts at. Nearest 3 km cell.
+    first = (12 - init.hour) % 24
+    wins = [(h, h + 24) for h in range(first, NH - 23, 24)]
+    seat_out = {}
+    for cn, v in seats.items():
+        d2 = (la - v["lat"]) ** 2 + ((lo - v["lon"]) * np.cos(np.radians(v["lat"]))) ** 2
+        j, i = np.unravel_index(int(np.argmin(d2)), d2.shape)
+        seat_out[cn] = [[round(float(x), 1) for x in R[:, h0:h1, j, i].sum(1)] for h0, h1 in wins]
+    wjson(od / "seats10.json", {
+        "window": "12-12 UTC (07-07 Ecuador time)", "members": [f"{d}-{m}" for d, m in mem],
+        "days": [{"start": (init + dt.timedelta(hours=h0)).strftime("%Y-%m-%dT%H:%MZ"),
+                  "end": (init + dt.timedelta(hours=h1)).strftime("%Y-%m-%dT%H:%MZ")} for h0, h1 in wins],
+        "seats": seat_out})
+
     # canton table: canton-mean totals per member, then percentiles
     rows, lines = [], []
     for cn, geom in cant:

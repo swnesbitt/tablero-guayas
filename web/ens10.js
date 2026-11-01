@@ -29,6 +29,12 @@
       tip: (a, b, c) => `Mediana ${a} mm · P90 ${b} mm` + (c == null ? '' : ` · ${c}% de los miembros ≥ 25 mm`),
       note: 'El valor de cada ciudad es la celda de unos 28 km que la contiene, no una estación. ' +
             'ICON-EPS llega a 7 días y GEFS a 10: el gran ensamble usa los miembros disponibles cada día (el número bajo cada fecha).',
+      click: 'Haga clic en una ciudad para ver todos los miembros',
+      pdaily: 'Diario', paccum: 'Acumulado', close: 'Cerrar', pgrand: 'Gran ensamble (P10, mediana, P90)',
+      pwrf: 'Ensamble WRF UIUC 3 km (P10, mediana, P90)', pmem: 'miembros', pload: 'Cargando los miembros…',
+      pfail: 'No se pudieron cargar los miembros.', pmm: 'mm en el día', pmmacc: 'mm acumulados',
+      pnote: 'Cada línea delgada es un miembro de un ensamble global; el negro es el gran ensamble y el azul, el ensamble WRF de la Universidad de Illinois en la celda de 3 km de la ciudad. Días de 07:00 a 07:00, hora de Ecuador.',
+      pread: (d, g, w) => `${d}: gran ensamble ${g}` + (w ? ` · WRF UIUC ${w}` : ''),
       days: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
       mon: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] },
     en: { title: 'Global ensembles · Next 10 days', link: 'Open the global ensemble viewer',
@@ -42,6 +48,12 @@
       tip: (a, b, c) => `Median ${a} mm · P90 ${b} mm` + (c == null ? '' : ` · ${c}% of members ≥ 25 mm`),
       note: "Each city's value is the roughly 28 km cell that contains it, not a station. " +
             'ICON-EPS reaches 7 days and GEFS 10: the grand ensemble uses whichever members exist each day (the count under each date).',
+      click: 'Click a city to see every member',
+      pdaily: 'Daily', paccum: 'Accumulated', close: 'Close', pgrand: 'Grand ensemble (P10, median, P90)',
+      pwrf: 'UIUC 3 km WRF ensemble (P10, median, P90)', pmem: 'members', pload: 'Loading the members…',
+      pfail: 'The members could not be loaded.', pmm: 'mm in the day', pmmacc: 'mm accumulated',
+      pnote: "Each thin line is one global ensemble member; black is the grand ensemble and blue the University of Illinois WRF ensemble at the city's 3 km cell. Days run 07:00 to 07:00 Ecuador time.",
+      pread: (d, g, w) => `${d}: grand ensemble ${g}` + (w ? ` · UIUC WRF ${w}` : ''),
       days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
       mon: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] },
   };
@@ -61,6 +73,12 @@
       G.cycle = c.cycle;
     } catch (e) { G.err = String(e); }
     render();
+    // #g10-<place id> opens that city's chart, so a link can point straight at it
+    const h = decodeURIComponent(location.hash.slice(1));
+    if (G.doc && h.startsWith('g10-')) {
+      const i = G.doc.places.findIndex((p) => p.id === h.slice(4));
+      if (i >= 0) openPop(i);
+    }
   }
 
   function pill(a, b, c) {
@@ -95,7 +113,7 @@
     let rows = d.places.map((p, i) => ({ p, i, wet: keep.reduce((s, x) => s + (m.p90[i][x.i] || 0), 0) }));
     if (G.sort === 'wet') rows.sort((a, b) => b.wet - a.wet);
     if (G.sort === 'abc') rows.sort((a, b) => a.p.seat.localeCompare(b.p.seat, 'es'));
-    const body = rows.map(({ p, i }) => `<tr><td class="place">${esc(p.seat)}${p.seat === p.canton ? '' : `<small>${T('canton')} ${esc(p.canton)}</small>`}</td>` +
+    const body = rows.map(({ p, i }) => `<tr data-p="${i}" tabindex="0" title="${esc(T('click'))}"><td class="place">${esc(p.seat)}${p.seat === p.canton ? '' : `<small>${T('canton')} ${esc(p.canton)}</small>`}</td>` +
       keep.map((x, j) => `<td class="${band(j)}">${pill(m.p50[i][x.i], m.p90[i][x.i], m.pge25[i][x.i])}</td>`).join('') + '</tr>').join('');
     const cyc = `${G.cycle.slice(6, 8)}/${G.cycle.slice(4, 6)} ${G.cycle.slice(8)}Z`;
     const attrib = [d.models.grand && d.models.grand.attribution, d.provenance].filter(Boolean).join(' · ');
@@ -113,6 +131,149 @@
       `<p class="g10note">${T('note')}</p><p class="g10note g10src">${esc(attrib)}</p>`;
     host.querySelectorAll('.g10seg button').forEach((b) => (b.onclick = () => { G.model = b.dataset.m; render(); }));
     document.getElementById('g10sortsel').onchange = (e) => { G.sort = e.target.value; render(); };
+    host.querySelectorAll('tbody tr[data-p]').forEach((tr) => {
+      tr.onclick = () => openPop(+tr.dataset.p);
+      tr.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPop(+tr.dataset.p); } };
+    });
+    if (P.open != null) renderPop();
+  }
+
+  /* ---------------- city popup: every global member, the grand ensemble, and the UIUC WRF ensemble ----------------
+   * Global members: ens-view's per-model city CSVs (one column per member). WRF: the Tablero's own seats10.json
+   * for the cycle on screen, members on the same 12-12 UTC days. Days are matched by their UTC start, and both
+   * are accumulated from the first day shown, so the two sources share an origin. */
+  const P = { open: null, mode: 'daily', cache: {}, wrf: {}, hover: null };
+  const MCOL = { ifs_ens: '#e07b24', aifs_ens: '#2f9e6a', gefs_p25: '#2f6fd1', aigefs_ens: '#8a55c9', icon_eps: '#d0435f' };
+
+  function parseCSV(txt) {
+    const L = txt.trim().split(/\r?\n/), h = L[0].split(','), m0 = h.findIndex((x) => /^m\d+$/.test(x));
+    const out = {};                                   // place -> start -> [members]
+    for (let k = 1; k < L.length; k++) {
+      const c = L[k].split(','), pl = c[h.indexOf('place')], st = c[0];
+      (out[pl] = out[pl] || {})[st] = c.slice(m0).map((v) => (v === '' ? NaN : +v));
+    }
+    return out;
+  }
+  async function globalMembers() {
+    if (P.cache[G.cycle]) return P.cache[G.cycle];
+    const man = await (await fetch(`${ENS}manifest.json?t=${Math.floor(Date.now() / 60000)}`)).json();
+    const c = man.cycles.find((x) => x.cycle === G.cycle) || {};
+    const out = {};
+    await Promise.all(Object.entries(c.cities || {}).map(async ([k, v]) => {
+      out[k] = parseCSV(await (await fetch(`${ENS}data/${G.cycle}/streams/${v.csv}`)).text());
+    }));
+    return (P.cache[G.cycle] = out);
+  }
+  async function wrfMembers() {
+    // The page may still be loading its own cycle (a #g10- link opens this first): wait for it.
+    for (let k = 0; k < 60 && !(typeof S !== 'undefined' && S.cycle); k++) await new Promise((r) => setTimeout(r, 250));
+    const c = (typeof S !== 'undefined' && S.cycle) || null;
+    if (!c) return null;
+    if (!(c in P.wrf)) P.wrf[c] = await fetch(`data/${c}/seats10.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    return P.wrf[c];
+  }
+  const pct = (a, p) => { const v = a.filter((x) => isFinite(x)).sort((x, y) => x - y); if (!v.length) return NaN;
+    const k = (v.length - 1) * p, f = Math.floor(k), c = Math.min(f + 1, v.length - 1); return v[f] + (v[c] - v[f]) * (k - f); };
+
+  async function openPop(i) {
+    P.open = i; P.hover = null; P.data = null;
+    ensureModal(); renderPop();
+    try {
+      const [gm, wr] = await Promise.all([globalMembers(), wrfMembers()]);
+      if (P.open !== i) return;
+      P.data = { gm, wr }; renderPop();
+    } catch (e) { P.data = { err: String(e) }; renderPop(); }
+  }
+  function closePop() { P.open = null; const m = document.getElementById('g10modal'); if (m) m.hidden = true; }
+  function ensureModal() {
+    let m = document.getElementById('g10modal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'g10modal'; m.hidden = true;
+      m.innerHTML = '<div class="g10dlg" role="dialog" aria-modal="true" aria-labelledby="g10ptitle"></div>';
+      m.addEventListener('click', (e) => { if (e.target === m) closePop(); });
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && P.open != null) closePop(); });
+      document.body.appendChild(m);
+    }
+    m.hidden = false;
+  }
+
+  function renderPop() {
+    const m = document.getElementById('g10modal'); if (!m || P.open == null || !G.doc) return;
+    const dlg = m.querySelector('.g10dlg'), d = G.doc, pl = d.places[P.open], now = Date.now();
+    const keep = d.days.map((x, i) => ({ i, st: x.start, s: Date.parse(x.start), e: Date.parse(x.end) })).filter((x) => x.e > now).slice(0, ND);
+    const lt = (ms) => new Date(ms - 5 * 3600e3);
+    const lab = (x) => { const dd = lt(x.s + 12 * 3600e3); return `${T('days')[dd.getUTCDay()]} ${dd.getUTCDate()}`; };
+    const head = `<div class="g10ph"><h3 id="g10ptitle">${esc(pl.seat)}${pl.seat === pl.canton ? '' : ` <small>${T('canton')} ${esc(pl.canton)}</small>`}</h3>` +
+      `<div class="seg g10mode" role="group" aria-label="mode"><button type="button" data-v="daily" class="${P.mode === 'daily' ? 'on' : ''}" aria-pressed="${P.mode === 'daily'}">${T('pdaily')}</button>` +
+      `<button type="button" data-v="accum" class="${P.mode === 'accum' ? 'on' : ''}" aria-pressed="${P.mode === 'accum'}">${T('paccum')}</button></div>` +
+      `<button type="button" class="g10x" aria-label="${T('close')}">×</button></div>`;
+    let chart = '', legend = '', read = '';
+    if (!P.data) chart = `<p class="g10msg">${T('pload')}</p>`;
+    else if (P.data.err || !P.data.gm) chart = `<p class="g10msg">${T('pfail')}</p>`;
+    else {
+      const acc = P.mode === 'accum';
+      // global members per model: series over the kept days (NaN where the model has ended)
+      const series = [];
+      for (const k of ORDER.slice(1)) {
+        const t = P.data.gm[k] && P.data.gm[k][pl.id]; if (!t) continue;
+        const nmem = Math.max(...Object.values(t).map((a) => a.length));
+        for (let j = 0; j < nmem; j++) {
+          let run = 0, dead = false;
+          series.push({ k, v: keep.map((x) => { const a = t[x.st]; const val = a ? a[j] : NaN;
+            if (!isFinite(val)) { dead = true; return NaN; } if (dead) return NaN; run += val; return acc ? run : val; }) });
+        }
+      }
+      const g = keep.map((_, jx) => { const col = series.map((s) => s.v[jx]); return [pct(col, 0.1), pct(col, 0.5), pct(col, 0.9)]; });
+      // WRF members on the same days (matched by start), accumulated from the first kept day
+      let w = null;
+      const wr = P.data.wr;
+      if (wr && wr.seats && wr.seats[pl.id]) {
+        const byStart = {}; wr.days.forEach((x, k) => (byStart[x.start] = wr.seats[pl.id][k]));
+        const nm = wr.members.length, mem = [];
+        for (let j = 0; j < nm; j++) {
+          let run = 0, dead = false;
+          mem.push(keep.map((x) => { const a = byStart[x.st]; if (!a || dead) { dead = true; return NaN; } run += a[j]; return acc ? run : a[j]; }));
+        }
+        w = keep.map((_, jx) => { const col = mem.map((r) => r[jx]); return col.some(isFinite) ? [pct(col, 0.1), pct(col, 0.5), pct(col, 0.9)] : null; });
+        if (!w.some(Boolean)) w = null;
+      }
+      // scale: the wet tail without letting one member flatten everything
+      const all = series.flatMap((s) => s.v).filter(isFinite).sort((a, b) => a - b);
+      const top = Math.max(all.length ? all[Math.floor(all.length * 0.98)] : 0, ...g.map((x) => x[2]).filter(isFinite),
+                           ...(w ? w.filter(Boolean).map((x) => x[2]) : []), 5) * 1.08;
+      const step = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => top / s <= 6) || 1000, ymax = Math.ceil(top / step) * step;
+      const W0 = 760, H0 = 340, L = 46, R = 14, Tm = 12, B = 34, pw = W0 - L - R, ph = H0 - Tm - B, n = keep.length;
+      const X = (j) => L + (n > 1 ? (j * pw) / (n - 1) : pw / 2), Y = (v) => Tm + ph - (Math.min(v, ymax) / ymax) * ph;
+      const path = (v) => { let s2 = '', on = false; v.forEach((y, j) => { if (!isFinite(y)) { on = false; return; } s2 += `${on ? 'L' : 'M'}${X(j).toFixed(1)},${Y(y).toFixed(1)}`; on = true; }); return s2; };
+      let svg = `<svg viewBox="0 0 ${W0} ${H0}" class="g10svg" role="img" aria-label="${esc(pl.seat)}"><defs><clipPath id="g10clip"><rect x="${L}" y="${Tm - 2}" width="${pw}" height="${ph + 2}"/></clipPath></defs>`;
+      for (let t = 0; t <= ymax + 1e-6; t += step) svg += `<line x1="${L}" x2="${W0 - R}" y1="${Y(t)}" y2="${Y(t)}" class="g10grid"/><text x="${L - 6}" y="${Y(t) + 4}" class="g10ax" text-anchor="end">${t}</text>`;
+      keep.forEach((x, j) => (svg += `<text x="${X(j)}" y="${H0 - 12}" class="g10ax" text-anchor="middle">${lab(x)}</text>`));
+      svg += `<text x="12" y="${Tm + ph / 2}" class="g10ax" transform="rotate(-90 12 ${Tm + ph / 2})" text-anchor="middle">${acc ? T('pmmacc') : T('pmm')}</text><g clip-path="url(#g10clip)">`;
+      for (const s2 of series) svg += `<path d="${path(s2.v)}" stroke="${MCOL[s2.k]}" class="g10mem"/>`;
+      if (w) {
+        const ok = w.map((x, j) => (x ? j : -1)).filter((j) => j >= 0);
+        if (ok.length > 1) svg += `<path d="M${ok.map((j) => `${X(j)},${Y(w[j][2])}`).join('L')}L${ok.slice().reverse().map((j) => `${X(j)},${Y(w[j][0])}`).join('L')}Z" class="g10wband"/>`;
+        svg += `<path d="${path(w.map((x) => (x ? x[1] : NaN)))}" class="g10wline"/>` + ok.map((j) => `<circle cx="${X(j)}" cy="${Y(w[j][1])}" r="3.5" class="g10wdot"/>`).join('');
+      }
+      svg += `<path d="${path(g.map((x) => x[0]))}" class="g10gq"/><path d="${path(g.map((x) => x[2]))}" class="g10gq"/><path d="${path(g.map((x) => x[1]))}" class="g10gm"/>`;
+      svg += g.map((x, j) => (isFinite(x[1]) ? `<circle cx="${X(j)}" cy="${Y(x[1])}" r="3.5" class="g10gdot"/>` : '')).join('') + '</g>';
+      const hx = P.hover;
+      if (hx != null) svg += `<line x1="${X(hx)}" x2="${X(hx)}" y1="${Tm}" y2="${Tm + ph}" class="g10hl"/>`;
+      keep.forEach((_, j) => (svg += `<rect x="${X(j) - pw / (2 * Math.max(n - 1, 1))}" y="${Tm}" width="${pw / Math.max(n - 1, 1)}" height="${ph}" class="g10hit" data-j="${j}"/>`));
+      chart = svg + '</svg>';
+      const f = (t) => (isFinite(t) ? Math.round(t) : '–'), trip = (t) => (t ? `${f(t[0])} · ${f(t[1])} · ${f(t[2])} mm` : '');
+      const jj = hx != null ? hx : 0;
+      read = `<p class="g10read">${T('pread')(lab(keep[jj]), trip(g[jj]), w && w[jj] ? trip(w[jj]) : '')}</p>`;
+      const used = ORDER.slice(1).filter((k) => series.some((s2) => s2.k === k));
+      legend = `<div class="g10leg"><span><i class="lk" style="background:var(--g10k)"></i>${T('pgrand')}</span>` +
+        (w ? `<span><i class="lk" style="background:var(--ens)"></i>${T('pwrf')}</span>` : '') +
+        used.map((k) => `<span><i class="lm" style="background:${MCOL[k]}"></i>${esc(d.models[k].label)} · ${d.models[k].members} ${T('pmem')}</span>`).join('') + '</div>';
+    }
+    dlg.innerHTML = head + read + chart + legend + `<p class="g10note">${T('pnote')}</p>`;
+    dlg.querySelector('.g10x').onclick = closePop;
+    dlg.querySelectorAll('.g10mode button').forEach((b) => (b.onclick = () => { P.mode = b.dataset.v; renderPop(); }));
+    dlg.querySelectorAll('.g10hit').forEach((r) => (r.onmouseenter = () => { if (P.hover !== +r.dataset.j) { P.hover = +r.dataset.j; renderPop(); } }));
+    if (!dlg.contains(document.activeElement)) dlg.querySelector('.g10x').focus({ preventScroll: true });
   }
 
   window.renderEns10 = render;
