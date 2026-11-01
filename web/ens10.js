@@ -33,7 +33,7 @@
       pdaily: 'Diario', paccum: 'Acumulado', close: 'Cerrar', pgrand: 'Gran ensamble (P10, mediana, P90)',
       pwrf: 'Ensamble WRF UIUC 3 km (P10, mediana, P90)', pmem: 'miembros', pload: 'Cargando los miembros…',
       pfail: 'No se pudieron cargar los miembros.', pmm: 'mm en el día', pmmacc: 'mm acumulados',
-      pnote: 'Cada línea delgada es un miembro de un ensamble global; el negro es el gran ensamble y el azul, el ensamble WRF de la Universidad de Illinois en la celda de 3 km de la ciudad. Días de 07:00 a 07:00, hora de Ecuador.',
+      pnote: 'Cada ensamble se resume como el WRF: la línea es la mediana y la franja va del P10 al P90 de sus miembros. Negro: gran ensamble (todos los modelos juntos); azul: ensamble WRF de la Universidad de Illinois en la celda de 3 km de la ciudad. Días de 07:00 a 07:00, hora de Ecuador.',
       pread: (d, g, w) => `${d}: ${/^[0-9–]/.test(g) ? 'gran ensamble ' : ''}${g}` + (w ? ` · WRF UIUC ${w}` : ''),
       pfocus: 'Haga clic en un ensamble de la leyenda para destacarlo.', punfocus: 'Haga clic de nuevo para ver todos.',
       days: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
@@ -53,7 +53,7 @@
       pdaily: 'Daily', paccum: 'Accumulated', close: 'Close', pgrand: 'Grand ensemble (P10, median, P90)',
       pwrf: 'UIUC 3 km WRF ensemble (P10, median, P90)', pmem: 'members', pload: 'Loading the members…',
       pfail: 'The members could not be loaded.', pmm: 'mm in the day', pmmacc: 'mm accumulated',
-      pnote: "Each thin line is one global ensemble member; black is the grand ensemble and blue the University of Illinois WRF ensemble at the city's 3 km cell. Days run 07:00 to 07:00 Ecuador time.",
+      pnote: "Each ensemble is summarized like the WRF: the line is the median and the band runs from P10 to P90 of its members. Black: grand ensemble (all models pooled); blue: University of Illinois WRF ensemble at the city's 3 km cell. Days run 07:00 to 07:00 Ecuador time.",
       pread: (d, g, w) => `${d}: ${/^[0-9–]/.test(g) ? 'grand ensemble ' : ''}${g}` + (w ? ` · UIUC WRF ${w}` : ''),
       pfocus: 'Click an ensemble in the legend to highlight it.', punfocus: 'Click it again to show all.',
       days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
@@ -148,7 +148,7 @@
    * are accumulated from the first day shown, so the two sources share an origin. */
   // focus: null, 'grand', 'wrf' or a model key; clicking its legend entry fades the rest
   const P = { open: null, mode: 'daily', cache: {}, wrf: {}, hover: null, focus: null };
-  const MCOL = { ifs_ens: '#e07b24', aifs_ens: '#2f9e6a', gefs_p25: '#2f6fd1', aigefs_ens: '#8a55c9', icon_eps: '#d0435f' };
+  const MCOL = { ifs_ens: '#e07b24', aifs_ens: '#2f9e6a', gefs_p25: '#8c6d3f', aigefs_ens: '#8a55c9', icon_eps: '#d0435f' };
 
   function parseCSV(txt) {
     const L = txt.trim().split(/\r?\n/), h = L[0].split(','), m0 = h.findIndex((x) => /^m\d+$/.test(x));
@@ -242,9 +242,14 @@
         w = keep.map((_, jx) => { const col = mem.map((r) => r[jx]); return col.some(isFinite) ? [pct(col, 0.1), pct(col, 0.5), pct(col, 0.9)] : null; });
         if (!w.some(Boolean)) w = null;
       }
-      // scale: the wet tail without letting one member flatten everything
-      const all = series.flatMap((s) => s.v).filter(isFinite).sort((a, b) => a - b);
-      const top = Math.max(all.length ? all[Math.floor(all.length * 0.98)] : 0, ...g.map((x) => x[2]).filter(isFinite),
+      // each model summarized like the WRF ensemble: P10, median, P90 per day (null once it has ended)
+      const ms = {};
+      for (const k of ORDER.slice(1)) {
+        const ss = series.filter((s2) => s2.k === k); if (!ss.length) continue;
+        ms[k] = keep.map((_, jx) => { const col = ss.map((s2) => s2.v[jx]).filter(isFinite);
+          return col.length >= 2 ? [pct(col, 0.1), pct(col, 0.5), pct(col, 0.9)] : null; });
+      }
+      const top = Math.max(...Object.values(ms).flatMap((a) => a.filter(Boolean).map((x) => x[2])), ...g.map((x) => x[2]).filter(isFinite),
                            ...(w ? w.filter(Boolean).map((x) => x[2]) : []), 5) * 1.08;
       const step = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000].find((s) => top / s <= 6) || 1000, ymax = Math.ceil(top / step) * step;
       const W0 = 760, H0 = 340, L = 46, R = 14, Tm = 12, B = 34, pw = W0 - L - R, ph = H0 - Tm - B, n = keep.length;
@@ -255,21 +260,18 @@
       keep.forEach((x, j) => (svg += `<text x="${X(j)}" y="${H0 - 12}" class="g10ax" text-anchor="middle">${lab(x)}</text>`));
       svg += `<text x="12" y="${Tm + ph / 2}" class="g10ax" transform="rotate(-90 12 ${Tm + ph / 2})" text-anchor="middle">${acc ? T('pmmacc') : T('pmm')}</text><g clip-path="url(#g10clip)">`;
       const F = P.focus, dim = (x) => (F && F !== x ? ' dim' : '');
-      // members: the focused model drawn last so it sits above the faded ones
+      // band from P10 to P90 over the days that have one, and the median line
+      const bandPath = (st) => { const ok = st.map((x, j) => (x && isFinite(x[0]) ? j : -1)).filter((j) => j >= 0);
+        return ok.length > 1 ? `M${ok.map((j) => `${X(j)},${Y(st[j][2])}`).join('L')}L${ok.slice().reverse().map((j) => `${X(j)},${Y(st[j][0])}`).join('L')}Z` : ''; };
+      const summary = (st, cls, col) => { const b = bandPath(st), ok = st.map((x, j) => (x && isFinite(x[1]) ? j : -1)).filter((j) => j >= 0);
+        return (b ? `<path d="${b}" class="${cls}band"${col ? ` style="fill:${col}"` : ''}/>` : '') +
+          `<path d="${path(st.map((x) => (x ? x[1] : NaN)))}" class="${cls}line"${col ? ` style="stroke:${col}"` : ''}/>` +
+          ok.map((j) => `<circle cx="${X(j)}" cy="${Y(st[j][1])}" r="${cls === 'g10m' ? 2.6 : 3.5}" class="${cls}dot"${col ? ` style="fill:${col}"` : ''}/>`).join(''); };
+      // the focused model drawn last so it sits above the faded ones
       const korder = ORDER.slice(1).filter((k) => k !== F).concat(ORDER.includes(F) && F !== 'grand' ? [F] : []);
-      for (const k of korder) {
-        const ss = series.filter((s2) => s2.k === k); if (!ss.length) continue;
-        svg += `<g class="g10m${dim(k)}${F === k ? ' hi' : ''}">` + ss.map((s2) => `<path d="${path(s2.v)}" stroke="${MCOL[k]}" class="g10mem"/>`).join('') + '</g>';
-      }
-      svg += `<g class="g10w${dim('wrf')}">`;
-      if (w) {
-        const ok = w.map((x, j) => (x ? j : -1)).filter((j) => j >= 0);
-        if (ok.length > 1) svg += `<path d="M${ok.map((j) => `${X(j)},${Y(w[j][2])}`).join('L')}L${ok.slice().reverse().map((j) => `${X(j)},${Y(w[j][0])}`).join('L')}Z" class="g10wband"/>`;
-        svg += `<path d="${path(w.map((x) => (x ? x[1] : NaN)))}" class="g10wline"/>` + ok.map((j) => `<circle cx="${X(j)}" cy="${Y(w[j][1])}" r="3.5" class="g10wdot"/>`).join('');
-      }
-      svg += `</g><g class="g10g${dim('grand')}">`;
-      svg += `<path d="${path(g.map((x) => x[0]))}" class="g10gq"/><path d="${path(g.map((x) => x[2]))}" class="g10gq"/><path d="${path(g.map((x) => x[1]))}" class="g10gm"/>`;
-      svg += g.map((x, j) => (isFinite(x[1]) ? `<circle cx="${X(j)}" cy="${Y(x[1])}" r="3.5" class="g10gdot"/>` : '')).join('') + '</g></g>';
+      for (const k of korder) if (ms[k]) svg += `<g class="g10mg${dim(k)}${F === k ? ' hi' : ''}">${summary(ms[k], 'g10m', MCOL[k])}</g>`;
+      if (w) svg += `<g class="g10w${dim('wrf')}">${summary(w, 'g10w')}</g>`;
+      svg += `<g class="g10g${dim('grand')}">${summary(g, 'g10g')}</g></g>`;
       const hx = P.hover;
       if (hx != null) svg += `<line x1="${X(hx)}" x2="${X(hx)}" y1="${Tm}" y2="${Tm + ph}" class="g10hl"/>`;
       keep.forEach((_, j) => (svg += `<rect x="${X(j) - pw / (2 * Math.max(n - 1, 1))}" y="${Tm}" width="${pw / Math.max(n - 1, 1)}" height="${ph}" class="g10hit" data-j="${j}"/>`));

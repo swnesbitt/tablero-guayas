@@ -270,9 +270,12 @@
 .g10svg{width:100%;height:auto;display:block}
 .g10grid{stroke:var(--line);stroke-width:1}
 .g10ax{fill:var(--muted);font:11px "Source Sans 3",sans-serif}
-.g10mem{fill:none;stroke-width:.9;opacity:.32}
-.g10gm{fill:none;stroke:var(--g10k);stroke-width:2.6}
-.g10gq{fill:none;stroke:var(--g10k);stroke-width:1.3;stroke-dasharray:5 4}
+.g10mband{opacity:.07}
+.g10mline{fill:none;stroke-width:1.6}
+.g10mg.hi .g10mband{opacity:.22}
+.g10mg.hi .g10mline{stroke-width:2.6}
+.g10gband{fill:var(--g10k);opacity:.08}
+.g10gline{fill:none;stroke:var(--g10k);stroke-width:2.6}
 .g10gdot{fill:var(--g10k)}
 .g10wband{fill:var(--ens);opacity:.18}
 .g10wline{fill:none;stroke:var(--ens);stroke-width:2.6}
@@ -286,10 +289,9 @@
 .g10lb.off{opacity:.5}
 .g10lb:focus-visible{outline:2px solid var(--glob);outline-offset:1px}
 .g10svg .dim{opacity:.12}
-.g10m.hi .g10mem{opacity:.8;stroke-width:1.4}
 .g10hint{margin:0;font-size:11.5px;color:var(--muted)}
 .g10leg .lk{width:18px;height:3px;border-radius:2px;display:inline-block}
-.g10leg .lm{width:18px;height:2px;opacity:.7;display:inline-block}
+.g10leg .lm{width:18px;height:3px;border-radius:2px;display:inline-block}
 @media (max-width:760px){ .ghead{white-space:normal;flex-wrap:wrap;row-gap:2px} .ghead small{white-space:normal} #glob10{margin:0 8px 14px} .g10t th.place,.g10t td.place{min-width:110px} }
 </style>
 </head>
