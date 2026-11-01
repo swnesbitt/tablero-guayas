@@ -95,7 +95,7 @@
     let rows = d.places.map((p, i) => ({ p, i, wet: keep.reduce((s, x) => s + (m.p90[i][x.i] || 0), 0) }));
     if (G.sort === 'wet') rows.sort((a, b) => b.wet - a.wet);
     if (G.sort === 'abc') rows.sort((a, b) => a.p.seat.localeCompare(b.p.seat, 'es'));
-    const body = rows.map(({ p, i }) => `<tr><td class="place"><b>${esc(p.seat)}</b>${p.seat === p.canton ? '' : `<small>${T('canton')} ${esc(p.canton)}</small>`}</td>` +
+    const body = rows.map(({ p, i }) => `<tr><td class="place">${esc(p.seat)}${p.seat === p.canton ? '' : `<small>${T('canton')} ${esc(p.canton)}</small>`}</td>` +
       keep.map((x, j) => `<td class="${band(j)}">${pill(m.p50[i][x.i], m.p90[i][x.i], m.pge25[i][x.i])}</td>`).join('') + '</tr>').join('');
     const cyc = `${G.cycle.slice(6, 8)}/${G.cycle.slice(4, 6)} ${G.cycle.slice(8)}Z`;
     const attrib = [d.models.grand && d.models.grand.attribution, d.provenance].filter(Boolean).join(' · ');

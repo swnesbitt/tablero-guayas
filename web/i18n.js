@@ -47,7 +47,7 @@ const I18N = {
     'Ensemble forecast': 'Pronóstico por ensamble', 'WRF 3 km, 10 members': 'WRF 3 km, 10 miembros',
     'Download the forecast data (NetCDF, GeoTIFF, per-canton CSV)': 'Descargar los datos del pronóstico (NetCDF, GeoTIFF, CSV por cantón)',
     'Open the satellite viewer': 'Abrir el visor satelital', 'Open the deterministic viewer': 'Abrir el visor determinístico',
-    'WRF ensemble': 'Ensamble WRF', '3 km, 10 members': '3 km, 10 miembros', 'Open the ensemble viewer': 'Abrir el visor del ensamble', 'GOES-East': 'GOES-Este',
+    'University of Illinois WRF ensemble · Next 3 days': 'Universidad de Illinois Ensamble WRF · Próximos 3 días', 'WRF ensemble': 'Ensamble WRF', '3 km, 10 members': '3 km, 10 miembros', 'Open the ensemble viewer': 'Abrir el visor del ensamble', 'GOES-East': 'GOES-Este',
     'Observed': 'Observado', 'Forecast': 'Pronóstico', 'WRF-GFS deterministic run, 3 km': 'Corrida determinística WRF-GFS, 3 km',
     'Visible (reflectance)': 'Visible (reflectancia)', 'dark': 'oscuro', 'bright': 'brillante',
     'Source: CliMAS, University of Illinois': 'Fuente: CliMAS, Universidad de Illinois',
