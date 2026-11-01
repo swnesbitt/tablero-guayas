@@ -159,7 +159,8 @@ function applyLang() {
 /* ---------------------------------------------------------------- UI: header, summary */
 function renderHeader() {
   const f = fmt({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  $('stamp').textContent = `${(S.lang === 'en' ? 'University of Illinois · WRF 3 km ensemble' : t('WRF 3 km ensemble'))} · ${S.meta.members.length} ${t('members')} · ${t('initialized')} ${f.format(initLocal())} (${S.meta.init.slice(11, 13)}Z)`;
+  // The WRF group header already names the ensemble, resolution and members; the stamp keeps the run time.
+  $('stamp').textContent = `${t('WRF run initialized')} ${f.format(initLocal())} (${S.meta.init.slice(11, 13)}Z)`;
 }
 function renderSummary() {
   $('disc').innerHTML = t('disclaimer');

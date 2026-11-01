@@ -3,7 +3,7 @@
 const I18N = {
   es: {
     'Guayas Dashboard': 'Tablero de Guayas',
-    'Rain, wind and rivers for the next 72 hours': 'Lluvia, viento y ríos para las próximas 72 horas',
+    'Rain, wind and rivers for the days ahead': 'Lluvia, viento y ríos para los próximos días', 'WRF run initialized': 'Corrida WRF inicializada',
     'Flag of Guayas Province': 'Bandera de la Provincia del Guayas',
     'Cycle': 'Ciclo', 'Theme': 'Tema',
     'Forecast summary': 'Resumen del pronóstico',

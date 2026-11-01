@@ -540,19 +540,14 @@ def briefing(init, nm, table, must=()):
             + (". Day 3 is shorter than 24 h because the forecast ends; say so if you mention Day 3 totals."
                if PERIODS[2][1] - PERIODS[2][0] < 24 else "."))
     usr = (f"{head}\n\n{table}\n\n"
-           "Write exactly three paragraphs, 240 words in total at most.\n"
+           "Write exactly two paragraphs, 180 words in total at most. Do not discuss past forecasts, verification "
+           "or observed rain.\n"
            "Paragraph 1 (rain, 4 to 5 sentences): which regions are wettest on which day; give the median and p90 "
            "for the one or two wettest cantons; say where 50 mm or 100 mm is a real possibility (chance of 30% or more); "
            "name a region as dry only where the data marks it DRY for that day. Say whether the heavy rain is "
            "widespread, scattered or isolated (use the Heavy rain extent label), where it is concentrated, and when "
            "the heaviest hours are, in local time.\n"
-           "Paragraph 2 (how yesterday's forecast did, 2 to 3 sentences): if a YESTERDAY'S FORECAST VS OBSERVED section "
-           "with numbers is given, say over which local hours it applies, whether the observed rain was within the forecast "
-           "range or the forecast was too wet or too dry, for the province and for the region where the miss was largest, "
-           "and mention that the observation is a satellite estimate. Then, in one sentence, say whether today's run is "
-           "wetter, drier or similar to yesterday's for the same days, using the CHANGE SINCE YESTERDAY'S RUN labels. "
-           "If either section is missing or says no comparison is possible, say so briefly.\n"
-           "Paragraph 3 (rivers, 1 to 2 sentences): whether any river reaches a 2-year or higher return period, and how "
+           "Paragraph 2 (rivers, 1 to 2 sentences): whether any river reaches a 2-year or higher return period, and how "
            "the Guayas River at Guayaquil compares with its record.\n")
     table = head + "\n" + table
     words = {"north": "north", "center": "cent", "west": "west", "east (Andean foothills)": "east",
@@ -590,7 +585,7 @@ def briefing(init, nm, table, must=()):
     return {"en": split(en), "es": split(es)}
 
 
-def text_summary(meta, rv, rivers):
+def text_summary(meta, rv, rivers, s10=None, seats=None):
     """Plain-text digest of everything on the page, for other agents."""
     L = []; P = meta["periods"]
     hh = lambda p: p["start_local"][11:16] + "-" + p["end_local"][11:16]
@@ -602,6 +597,16 @@ def text_summary(meta, rv, rivers):
           "Unofficial forecast of the Department of Climate, Meteorology & Atmospheric Sciences, University of Illinois.",
           "Legal notice: https://elnino-ec.climas.illinois.edu/tablero-guayas/aviso-legal.html",
           "Always check official warnings and alerts from INAMHI (https://www.inamhi.gob.ec/).", "",
+          f"Copyright (c) {dt.datetime.utcnow().year} Board of Trustees of the University of Illinois.",
+          "License: Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0),",
+          "https://creativecommons.org/licenses/by-nc/4.0/ . You may share and adapt this material for non-commercial",
+          "purposes, with attribution. Legal notice and full terms: https://elnino-ec.climas.illinois.edu/tablero-guayas/aviso-legal.html#license",
+          "Cite: Guayas Dashboard / Tablero de Guayas, Department of Climate, Meteorology & Atmospheric Sciences,",
+          "University of Illinois Urbana-Champaign, https://elnino-ec.climas.illinois.edu/tablero-guayas/",
+          "Third-party data, under their own terms: WRF driven by NCEP GFS and AIGFS (NOAA, public domain), ECMWF IFS and",
+          "AIFS (ECMWF Open Data, CC BY 4.0) and DWD ICON (ICON (c) Deutscher Wetterdienst, CC BY 4.0); global ensembles IFS ENS,",
+          "AIFS ENS (ECMWF, CC BY 4.0), GEFS, AIGEFS (NOAA, public domain), ICON-EPS ((c) Deutscher Wetterdienst, CC BY 4.0);",
+          "rivers from GEOGLOWS (ECMWF and Brigham Young University); boundaries from GADM.", "",
           f"Forecast cycle: {meta['cycle']} (initialized {meta['init']}); generated {meta['generated']}",
           f"Model: WRF 3 km ensemble, {len(meta['members'])} members ({', '.join(meta['members'])})",
           "Times are Ecuador local time (UTC-5). Accumulation days start at 17:00 local (12Z run) or 05:00 local (00Z run):"]
@@ -656,11 +661,68 @@ def text_summary(meta, rv, rivers):
     L += ["", "== WIND ==",
           "Map shows the ensemble median of the period's maximum 10 m wind (WRF WSPD10MAX: peak 10 m speed at any model",
           "time step in the hour; not a measured gust). Point series (p10/p50/p90) are available on the page.", "",
+          *ensemble_text(s10, seats),
           "== MACHINE-READABLE DATA ==",
           f"https://elnino-ec.climas.illinois.edu/tablero-guayas/data/{meta['cycle']}/meta.json  (canton table, periods, summary)",
           f"https://elnino-ec.climas.illinois.edu/tablero-guayas/data/{meta['cycle']}/rivers.json  (gzip; per-reach hydrographs)",
           "https://elnino-ec.climas.illinois.edu/tablero-guayas/data/latest.json  (newest cycle id)"]
     return "\n".join(L) + "\n"
+
+
+ENSVIEW = Path("/data/elnino-ec/a/web/ens-view")      # the ensemble viewer's PUBLISHED tree
+
+
+def ensemble_text(s10, seats):
+    """The 10-day section and its city popup as plain text: global ensembles (grand and per model) and
+    the UIUC WRF ensemble at the 25 canton seats, on 12-12 UTC (07-07 Ecuador) days."""
+    L = []
+    pct = lambda a, q: float(np.percentile(a, q))
+    fmt = lambda v: "-" if v is None else f"{v:.0f}"
+    names = {k: (v["seat"] if v["seat"] == v["name"] else f"{v['seat']} ({v['name']})") for k, v in (seats or {}).items()}
+    NW = max([len(x) for x in names.values()] + [16]) + 2     # name column fits the longest "seat (canton)"
+
+    def lab(iso):                       # a 07-07 day is named for the local date it mostly covers
+        t = dt.datetime.strptime(iso, "%Y-%m-%dT%H:%MZ") + dt.timedelta(hours=TZ_H + 12)
+        return t.strftime("%a %d %b")
+
+    # UIUC WRF ensemble at the seats
+    if s10 and s10.get("days"):
+        L += ["== UIUC WRF ENSEMBLE AT THE CANTON SEATS (07:00-07:00 Ecuador days) ==",
+              f"Daily rain (mm) at each seat's nearest 3 km cell, across the {len(s10['members'])} WRF members: p10 / median / p90.",
+              "These are point values for the seat, unlike the canton means above.", "",
+              f"{'seat':{NW}s}" + "".join(f"{lab(d['start']):>20s}" for d in s10["days"])]
+        for k, rows in s10["seats"].items():
+            L.append(f"{names.get(k, k):{NW}s}" + "".join(f"{f'{pct(r, 10):.0f} / {pct(r, 50):.0f} / {pct(r, 90):.0f}':>20s}" for r in rows))
+        L.append("")
+
+    # global ensembles, from the newest 00/12Z cycle the ensemble viewer published
+    try:
+        man = json.loads((ENSVIEW / "manifest.json").read_text())
+        c = next(x for x in man["cycles"] if x["cycle"][8:10] in ("00", "12") and x.get("cities_summary"))
+        doc = json.loads((ENSVIEW / "data" / c["cycle"] / "streams" / c["cities_summary"]).read_text())
+    except Exception as e:
+        return L + ["== GLOBAL ENSEMBLES, NEXT 10 DAYS ==", f"Not available ({e}).", ""]
+    now = dt.datetime.utcnow()
+    keep = [i for i, d in enumerate(doc["days"]) if dt.datetime.strptime(d["end"], "%Y-%m-%dT%H:%MZ") > now][:10]
+    base = f"https://elnino-ec.climas.illinois.edu/ens-view/data/{c['cycle']}/streams/"
+    L += ["== GLOBAL ENSEMBLES, NEXT 10 DAYS (07:00-07:00 Ecuador days) ==",
+          f"Ensemble viewer cycle {c['cycle']}: IFS ENS and AIFS ENS (ECMWF), GEFS and AIGEFS (NOAA), ICON-EPS (DWD).",
+          "Daily rain (mm) in the ~28 km cell containing each canton seat (not a station): median / p90 across members.",
+          "Grand ensemble = all models pooled; members per day are listed because ICON-EPS ends at day 7 and GEFS at day 10.",
+          "Past day 5 read these as a trend (wetter or drier), not an exact amount. For days 1-3 the WRF ensemble is the better guide.",
+          "Credits: ECMWF Open Data, CC BY 4.0; ICON-EPS (c) Deutscher Wetterdienst, CC BY 4.0; NOAA Open Data, public domain.", ""]
+    order = ["grand", "ifs_ens", "aifs_ens", "gefs_p25", "aigefs_ens", "icon_eps"]
+    for k in [x for x in order if x in doc["models"]]:
+        m = doc["models"][k]
+        L.append(f"-- {m['label']} ({m['members']} members) --")
+        L.append(f"{'seat':{NW}s}" + "".join(f"{lab(doc['days'][i]['start']):>13s}" for i in keep))
+        L.append(f"{'members that day':{NW}s}" + "".join(f"{m['n'][i]:>13d}" for i in keep))
+        for j, pl in enumerate(doc["places"]):
+            L.append(f"{names.get(pl['id'], pl['seat']):{NW}s}" + "".join(
+                f"{fmt(m['p50'][j][i]) + ' / ' + fmt(m['p90'][j][i]):>13s}" for i in keep))
+        L.append("")
+    L += [f"Per-member files for this cycle: {base}guayas_cities.json (summary) and {base}guayas_cities_<model>.csv", ""]
+    return L
 
 
 # ---------------------------------------------------------------- WRF-GFS loop
@@ -793,11 +855,12 @@ def main():
         d2 = (la - v["lat"]) ** 2 + ((lo - v["lon"]) * np.cos(np.radians(v["lat"]))) ** 2
         j, i = np.unravel_index(int(np.argmin(d2)), d2.shape)
         seat_out[cn] = [[round(float(x), 1) for x in R[:, h0:h1, j, i].sum(1)] for h0, h1 in wins]
-    wjson(od / "seats10.json", {
+    s10 = {
         "window": "12-12 UTC (07-07 Ecuador time)", "members": [f"{d}-{m}" for d, m in mem],
         "days": [{"start": (init + dt.timedelta(hours=h0)).strftime("%Y-%m-%dT%H:%MZ"),
                   "end": (init + dt.timedelta(hours=h1)).strftime("%Y-%m-%dT%H:%MZ")} for h0, h1 in wins],
-        "seats": seat_out})
+        "seats": seat_out}
+    wjson(od / "seats10.json", s10)
 
     # canton table: canton-mean totals per member, then percentiles
     rows, lines = [], []
@@ -837,7 +900,9 @@ def main():
                          f"highest chance>=50mm {max(r['per'][k][3] for r in rr)}% chance>=100mm {max(r['per'][k][4] for r in rr)}%")
         reg.append(f"Region {rg}: " + "; ".join(parts))
     lines = (["REGIONS (cantons in brackets below):"] + reg + [""] + coverage(R, inprov, cm, init) + [""]
-             + vs_observed(c, sl, la, lo, inprov, cm, seats) + [""] + vs_yesterday(c, rows) + ["", "CANTONS:"] + lines)
+             + ["CANTONS:"] + lines)
+    # Yesterday's verification and run-to-run change were dropped from the briefing (2026-11-01, at the
+    # PI's request): vs_observed() and vs_yesterday() are kept for reference but no longer fed to the model.
 
     # rivers
     rivers = river_static(prov, bas)
@@ -892,7 +957,7 @@ def main():
             "cantons": rows, "rivers": rv["cycle"] if rv else None, "wrfloop": wloop,
             "summary": summary, "table": table}
     wjson(od / "meta.json", meta)
-    txt = text_summary(meta, rv, rivers)
+    txt = text_summary(meta, rv, rivers, s10, seats)
     newest = all(p.name <= c for p in (DATA / "data").iterdir() if p.name.isdigit())
     for pth in [od / "summary.txt"] + ([DATA / "data" / "summary.txt"] if newest else []):
         fd, tmp = tempfile.mkstemp(dir=pth.parent, prefix=".tmp")
