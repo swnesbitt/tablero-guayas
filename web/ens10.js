@@ -18,8 +18,8 @@
   const G = { doc: null, cycle: null, model: 'grand', sort: 'def', err: null };
 
   const TX = {
-    es: { title: 'Los próximos 10 días', link: 'Abrir el visor de ensambles globales',
-      sub: 'Ensambles globales, unos 200 miembros', head: 'Lluvia diaria por cabecera cantonal (07:00 a 07:00, hora de Ecuador)',
+    es: { title: 'Ensambles globales · Próximos 10 días', link: 'Abrir el visor de ensambles globales',
+      sub: '5 modelos, unos 200 miembros', head: 'Lluvia diaria por cabecera cantonal (07:00 a 07:00, hora de Ecuador)',
       how: 'mediana · P90 (mm en el día)', place: 'Cabecera cantonal', canton: 'cantón',
       grand: 'Gran ensamble', mem: 'miemb.', members: 'miembros', nodata: 'sin datos',
       wrf: 'Días 1–3 · vea el ensamble WRF arriba', mid: 'Días 4–5', late: 'Días 6–10 · menor habilidad',
@@ -31,8 +31,8 @@
             'ICON-EPS llega a 7 días y GEFS a 10: el gran ensamble usa los miembros disponibles cada día (el número bajo cada fecha).',
       days: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
       mon: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] },
-    en: { title: 'The next 10 days', link: 'Open the global ensemble viewer',
-      sub: 'Global ensembles, about 200 members', head: 'Daily rain by canton seat (07:00 to 07:00 Ecuador time)',
+    en: { title: 'Global ensembles · Next 10 days', link: 'Open the global ensemble viewer',
+      sub: '5 models, about 200 members', head: 'Daily rain by canton seat (07:00 to 07:00 Ecuador time)',
       how: 'median · P90 (mm in the day)', place: 'Canton seat', canton: 'canton',
       grand: 'Grand ensemble', mem: 'mem.', members: 'members', nodata: 'no data',
       wrf: 'Days 1–3 · see the WRF ensemble above', mid: 'Days 4–5', late: 'Days 6–10 · lower skill',
