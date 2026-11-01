@@ -351,14 +351,23 @@ def gumbel(amax):
     return [float(mu - np.sqrt(6) / np.pi * (0.5772 + np.log(np.log(t / (t - 1)))) * sd) for t in RP_T]
 
 
-def river_static(prov):
-    """Reaches inside the province, clipped, with Gumbel return periods (cached)."""
+def river_static(prov, bas):
+    """Reaches in the province AND the whole Guayas basin, clipped, with Gumbel return periods (cached).
+
+    The basin reaches north and east well beyond the province (Los Ríos, Bolívar, Cotopaxi, Santo
+    Domingo), and the floods that reach Guayaquil, Daule and Babahoyo come down from there, so the
+    map shows every reach GEOGLOWS forecasts for the basin, not only the stretch inside Guayas.
+    The cache is keyed on the reach file's mtime AND the area, so widening it rebuilds."""
     out = DATA / "data/static/rivers.json"
     src = GG_WEB / "reaches.geojson.gz"
     if out.exists() and out.stat().st_mtime > src.stat().st_mtime:
-        return json.loads(gzip.decompress(out.read_bytes()))
+        cached = json.loads(gzip.decompress(out.read_bytes()))
+        if cached.get("area") == "province+basin":
+            return cached
     rs = json.loads(gzip.decompress(src.read_bytes()))
-    prov = prov.buffer(0.03)          # GADM stops at the shoreline; the Guayas outlet reach is in the estuary
+    # GADM stops at the shoreline (the Guayas outlet reach is in the estuary), and HydroBASINS'
+    # outline is coarse at the divide, hence the small buffers.
+    prov = prov.buffer(0.03).union(bas.buffer(0.01))
     pp = prep(prov)
     keep = []
     for f in rs["features"]:
@@ -386,8 +395,8 @@ def river_static(prov):
                                      "lon": round(g.interpolate(0.5, normalized=True).x, 3) if g.geom_type == "LineString" else round(g.representative_point().x, 3),
                                      "lat": round(g.interpolate(0.5, normalized=True).y, 3) if g.geom_type == "LineString" else round(g.representative_point().y, 3),
                                      "rp": [round(x, 2) for x in rp] if rp else None}})
-    log(f"rivers: {len(feats)} reaches in the province")
-    return {"type": "FeatureCollection", "features": feats}
+    log(f"rivers: {len(feats)} reaches in the province and the Guayas basin")
+    return {"type": "FeatureCollection", "area": "province+basin", "features": feats}
 
 
 GG_FC = Path("/data/accp/a/snesbitt/gauge-ec/geoglows/forecasts/guayas")   # ingest archive, one parquet per 00Z run
@@ -815,7 +824,7 @@ def main():
              + vs_observed(c, sl, la, lo, inprov, cm, seats) + [""] + vs_yesterday(c, rows) + ["", "CANTONS:"] + lines)
 
     # rivers
-    rivers = river_static(prov)
+    rivers = river_static(prov, bas)
     static(prov, cant, seats, rivers, bas)
     rv = rivers_cycle(rivers, init)
     if rv:

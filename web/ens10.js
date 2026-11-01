@@ -19,7 +19,7 @@
 
   const TX = {
     es: { title: 'Los próximos 10 días', link: 'Abrir el visor de ensambles globales',
-      sub: 'Ensambles globales · lluvia diaria de 07:00 a 07:00, hora de Ecuador',
+      sub: 'Ensambles globales, unos 200 miembros', head: 'Lluvia diaria por cabecera cantonal (07:00 a 07:00, hora de Ecuador)',
       how: 'mediana · P90 (mm en el día)', place: 'Cabecera cantonal', canton: 'cantón',
       grand: 'Gran ensamble', mem: 'miemb.', members: 'miembros', nodata: 'sin datos',
       wrf: 'Días 1–3 · vea el ensamble WRF arriba', mid: 'Días 4–5', late: 'Días 6–10 · menor habilidad',
@@ -32,7 +32,7 @@
       days: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'],
       mon: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] },
     en: { title: 'The next 10 days', link: 'Open the global ensemble viewer',
-      sub: 'Global ensembles · daily rain, 07:00 to 07:00 Ecuador time',
+      sub: 'Global ensembles, about 200 members', head: 'Daily rain by canton seat (07:00 to 07:00 Ecuador time)',
       how: 'median · P90 (mm in the day)', place: 'Canton seat', canton: 'canton',
       grand: 'Grand ensemble', mem: 'mem.', members: 'members', nodata: 'no data',
       wrf: 'Days 1–3 · see the WRF ensemble above', mid: 'Days 4–5', late: 'Days 6–10 · lower skill',
@@ -73,6 +73,7 @@
     if (!host) return;
     document.getElementById('g10title').textContent = T('title');
     document.getElementById('g10sub').textContent = T('sub');
+    document.getElementById('g10h').textContent = T('head');
     document.getElementById('g10link').textContent = T('link');
     if (!G.doc) { host.innerHTML = `<p class="g10msg">${G.err ? T('fail') : T('loading')}</p>`; return; }
     const d = G.doc, now = Date.now();

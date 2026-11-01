@@ -218,7 +218,6 @@
 /* ---- Los próximos 10 días (global ensembles, ens10.js) ---- */
 #glob10{margin:0 14px 14px}
 .g-glob{--gc:var(--glob);--gbg:var(--globbg)}
-#glob10 .ghead .help{margin-left:auto}
 #g10{padding:10px 12px 12px;display:grid;gap:10px;min-width:0}
 .g10bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 .g10seg{flex-wrap:wrap}
@@ -250,6 +249,9 @@
 .g10pill .k4,.g10scale .k4{background:var(--o50);color:var(--onchip)} .g10pill .k5,.g10scale .k5{background:var(--r100);color:#fff}
 #ctab td.pp,th.pp{text-align:center;white-space:nowrap}
 #ctab .g10pill{min-width:76px}
+.pkey{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;margin-top:6px}
+.pkey .g10pill{min-width:52px;font-size:11.5px}
+.pkey .g10pill span{padding:3px 6px}
 .g10na,.g10msg{color:var(--muted);font-size:12.5px;margin:0}
 .g10note{margin:0;font-size:12px;color:var(--muted);max-width:110ch}
 @media (max-width:760px){ #glob10{margin:0 8px 14px} .g10t th.place,.g10t td.place{min-width:110px} }
@@ -295,7 +297,9 @@
         <tbody id="ctab"></tbody>
       </table>
     </div>
-    <div class="foot" data-i18n="cantonfoot">Lluvia promedio del cantón (mm) entre los miembros del ensamble WRF. Amarillo ≥ 25 mm, naranja ≥ 50 mm, rojo ≥ 100 mm.</div>
+    <div class="foot"><span data-i18n="cantonfoot">Lluvia promedio del cantón (mm) entre los miembros del ensamble WRF.</span>
+      <div class="pkey"><span class="g10pill" aria-hidden="true"><span class="k2">12</span><span class="k3">31</span></span><span data-i18n="median · P90 (mm)">mediana · P90 (mm)</span>
+        <span class="g10scale"><span class="k0">&lt; 1</span><span class="k1">1–10</span><span class="k2">10–25</span><span class="k3">25–50</span><span class="k4">50–100</span><span class="k5">≥ 100</span></span></div></div>
   </section>
 
   <section class="panel" id="mid">
@@ -318,8 +322,11 @@
 </main>
 
 <section id="glob10" class="ogroup g-glob" aria-labelledby="g10title">
-  <div class="ghead"><a class="glink" href="../ens-view/"><span id="g10title">Los próximos 10 días</span> <span aria-hidden="true">↗</span></a><small><span id="g10sub">Ensambles globales</span> · <a href="../ens-view/" id="g10link">Abrir el visor de ensambles globales</a></small><button class="help" data-help="g10" aria-label="?" aria-expanded="false">?</button></div>
-  <div class="panel"><div id="g10"></div></div>
+  <div class="ghead"><a class="glink" href="../ens-view/"><span id="g10title">Los próximos 10 días</span> <span aria-hidden="true">↗</span></a><small><span id="g10sub">Ensambles globales, unos 200 miembros</span> · <a href="../ens-view/" id="g10link">Abrir el visor de ensambles globales</a></small></div>
+  <div class="panel">
+    <div class="ph"><h3><span id="g10h">Lluvia diaria por cabecera cantonal (07:00 a 07:00, hora de Ecuador)</span><button class="help" data-help="g10" aria-label="?" aria-expanded="false">?</button></h3></div>
+    <div id="g10"></div>
+  </div>
 </section>
 
 <section id="obs">
