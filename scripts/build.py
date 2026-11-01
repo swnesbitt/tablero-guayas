@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Build the Tablero de Guayas data for the newest complete WRF ensemble cycle.
 
-    build.py                 newest cycle whose eight GFS/IFS members are done
+    build.py                 newest cycle whose eight core members (GFS/IFS, plus ICON from 2026110100) are done
     build.py 2026102700      one cycle
     build.py --force         rebuild even if nothing changed
     build.py --no-summary    skip the UIUC.chat briefing
@@ -35,7 +35,19 @@ NH = 72          # set per cycle in main(): 72 h runs before 2026102800, 82 h af
 
 def run_hours(c):
     return 72 if str(c) < "2026102800" else 82
-CORE = [("gfs", m) for m in ("arg", "alej", "hern", "argnssl")] + [("ifs", m) for m in ("arg", "alej", "hern", "argnssl")]
+# The roster changed at 2026110100: ICON joined, the wet IFS ALEJ/HERN and the GFS ALEJ/HERN members
+# left, GFS gained two MYNN-PBL members.  Older cycles keep the roster they ran with.
+ROSTER_SWITCH = "2026110100"
+CORE_OLD = [("gfs", m) for m in ("arg", "alej", "hern", "argnssl")] + [("ifs", m) for m in ("arg", "alej", "hern", "argnssl")]
+CORE_NEW = ([("gfs", m) for m in ("arg", "argnssl", "argmynn", "hernmynn")]
+            + [("ifs", m) for m in ("arg", "argnssl")] + [("icon", m) for m in ("arg", "argnssl")])
+
+
+def core(c):
+    return CORE_OLD if str(c) < ROSTER_SWITCH else CORE_NEW
+
+
+CORE = CORE_NEW
 AI = [("aifs", "arg"), ("aigfs", "arg")]
 PERIODS = [(0, 24), (24, 48), (48, 72), (0, 72)]
 # Accumulation days start at 17 local for the 12Z run and 05 local for the 00Z run (both f10);
@@ -85,9 +97,9 @@ def complete(c, drv, m):
 
 
 def latest_cycle():
-    cs = sorted({os.path.basename(d).split("-")[0] for d in glob.glob(f"{EC2}/ens/fcsts/*-gfs-alej")}, reverse=True)
+    cs = sorted({os.path.basename(d).split("-")[0] for d in glob.glob(f"{EC2}/ens/fcsts/*-gfs-argnssl")}, reverse=True)
     for c in cs[:8]:
-        if all(complete(c, d, m) for d, m in CORE):
+        if all(complete(c, d, m) for d, m in core(c)):
             return c
     return None
 
@@ -713,7 +725,7 @@ def main():
     c = a.cycle or latest_cycle()
     if not c:
         log("no complete cycle"); return 0
-    mem = [(d, m) for d, m in CORE + AI if complete(c, d, m)]
+    mem = [(d, m) for d, m in core(c) + AI if complete(c, d, m)]
     od = DATA / "data" / c
     done = od / ".complete"
     init = dt.datetime.strptime(c, "%Y%m%d%H")

@@ -153,6 +153,7 @@ function applyLang() {
   document.title = t('Guayas Dashboard');
   $('lang').textContent = S.lang === 'es' ? 'EN' : 'ES';
   if (window.renderCopy) renderCopy();
+  if (window.renderEns10) renderEns10();
 }
 
 /* ---------------------------------------------------------------- UI: header, summary */
@@ -208,9 +209,14 @@ function renderDays() {
     el.appendChild(row);
   }
 }
-function chip(v) {
-  const c = v >= 100 ? 'c100' : v >= 50 ? 'c50' : v >= 25 ? 'c25' : '';
-  return `<span class="chip ${c}">${v.toFixed(1)}</span>`;
+// The canton table draws median and P90 as one split pill, the same object as the 10-day
+// section below (ens10.js), so the two read alike: six classes, 25/50/100 mm warm colors.
+const PILL_CUTS = [1, 10, 25, 50, 100];
+const pillCls = (v) => PILL_CUTS.reduce((k, c) => k + (v >= c ? 1 : 0), 0);
+const pillNum = (v) => (v < 1 ? '0' : String(Math.round(v)));
+function pill(a, b) {
+  return `<span class="g10pill" title="${t('Median')} ${a.toFixed(1)} mm · P90 ${b.toFixed(1)} mm">` +
+    `<span class="k${pillCls(a)}">${pillNum(a)}</span><span class="k${pillCls(b)}">${pillNum(b)}</span></span>`;
 }
 function renderTable() {
   const rows = S.meta.cantons.slice().sort((a, b) => b.per[S.period][1] - a.per[S.period][1]);
@@ -219,7 +225,7 @@ function renderTable() {
     const tr = document.createElement('tr');
     tr.tabIndex = 0;
     if (r.id === S.canton) tr.className = 'sel';
-    tr.innerHTML = `<td>${r.name}</td><td>${chip(r.per[S.period][0])}</td><td>${chip(r.per[S.period][1])}</td>`;
+    tr.innerHTML = `<td>${r.name}</td><td class="pp">${pill(r.per[S.period][0], r.per[S.period][1])}</td>`;
     const pick = () => {
       S.canton = S.canton === r.id ? null : r.id;
       renderTable(); highlightCanton();

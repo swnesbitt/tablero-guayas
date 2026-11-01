@@ -1,5 +1,14 @@
 /* Plain-language help behind each "?" button, Spanish and English. */
 const HELP = {
+  g10: {
+    es: 'Lluvia diaria de los próximos 10 días en las 25 cabeceras cantonales, de cinco ensambles globales: IFS ENS y AIFS ENS (ECMWF), GEFS y AIGEFS (NOAA) e ICON-EPS (DWD), unos 200 miembros en total. Cada día va de 07:00 a 07:00, hora de Ecuador. Para los primeros tres días, el ensamble WRF de 3 km de arriba es mejor guía: los modelos globales usan celdas de unos 25 km y suavizan la cordillera.',
+    en: 'Daily rain for the next 10 days at the 25 canton seats, from five global ensembles: IFS ENS and AIFS ENS (ECMWF), GEFS and AIGEFS (NOAA) and ICON-EPS (DWD), about 200 members in all. Each day runs 07:00 to 07:00 Ecuador time. For the first three days the 3 km WRF ensemble above is the better guide: the global models use cells of about 25 km and smooth out the Andes.' },
+  g10pill: {
+    es: 'Cada píldora tiene dos mitades. La izquierda es la mediana: la mitad de los miembros da más lluvia y la mitad menos. La derecha es el P90: solo 1 de cada 10 miembros da más. Amarillo, naranja y rojo marcan 25, 50 y 100 mm en el día. Pase el cursor para ver qué parte de los miembros llega a 25 mm.',
+    en: 'Each pill has two halves. The left is the median: half the members give more rain and half give less. The right is the P90: only 1 in 10 members gives more. Yellow, orange and red mark 25, 50 and 100 mm in the day. Hover to see the share of members reaching 25 mm.' },
+  g10late: {
+    es: 'Más allá del día 5 los modelos aciertan menos dónde y cuándo llueve. Use estos días para ver si viene un periodo más húmedo o más seco, no para el valor exacto en un cantón.',
+    en: 'Beyond day 5 the models place rain less accurately in space and time. Use these days to see whether a wetter or drier spell is coming, not for the exact value in a canton.' },
   summary: {
     es: 'Texto escrito automáticamente por un modelo de lenguaje (glm-5.3, NCSA Lumen) a partir de los números de este ciclo. Describe la provincia por regiones (norte, centro, oeste, este, suroeste y sur) y debe mencionar toda región donde algún cantón tenga 50 % o más de probabilidad de 50 mm. Antes de publicarlo, un programa verifica que cada número del texto aparezca en los datos; si no coincide, no se publica. Léalo como una guía rápida y confirme con los paneles de abajo.',
     en: 'Text written automatically by a language model (glm-5.3, NCSA Lumen) from this cycle\'s numbers. It describes the province by region (north, center, west, east, southwest and south) and must mention every region where a canton has a 50% or higher chance of 50 mm. Before it is published, a program checks that every number in it appears in the data; if one does not, nothing is published. Read it as a quick guide and confirm with the panels below.' },

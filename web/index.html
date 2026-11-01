@@ -10,6 +10,7 @@
 <style>
   :root{
     color-scheme: light;
+    --glob:#5b3f99; --globbg:#f5f2fb; --g10c0:#eef1f4; --g10t0:#6b7685; --g10c1:#d6e7f8; --g10t1:#1d3d66; --g10c2:#93bde9; --g10t2:#0f2a4d; --g10wrf:rgba(19,41,75,.045); --g10late:rgba(19,41,75,.03);
     --bg:#f8fafc; --panel:#ffffff; --ink:#13294b; --ink2:#4b5a70; --muted:#707372;
     --line:#dde3ea; --accent:#13294b; --bad:#a8271f; --soft:#f3f3ef;
     --y25:#f5d327; --o50:#f08a1c; --r100:#d7261e; --onchip:#15150f; --basin:#1f78c8;
@@ -17,6 +18,7 @@
   }
   :root[data-theme="dark"]{
     color-scheme: dark;
+    --glob:#b9a3ee; --globbg:#1d1828; --g10c0:#262a31; --g10t0:#8f98a5; --g10c1:#1f3550; --g10t1:#cfe0f5; --g10c2:#2f5f97; --g10t2:#eef5ff; --g10wrf:rgba(143,179,239,.06); --g10late:rgba(143,179,239,.04);
     --bg:#15161a; --panel:#1d1f24; --ink:#f2f2ee; --ink2:#b9b9b0; --muted:#8a8a80;
     --line:#2e3542; --accent:#8fb3ef; --bad:#ff8a80; --soft:#25272d; --basin:#64aef5;
     --band:rgba(143,179,239,.22); --ens:#7fa9ea; --ensbg:#172131; --sum:#b8c6e0; --sumbg:#1b2130; --obs:#5cc8ef; --obsbg:#132630; --fc:#ff8a5c; --fcbg:#2a1d17; --ill:#ff5f05; --illblue:#13294b; --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 26px rgba(0,0,0,.45);
@@ -212,6 +214,45 @@
     .tw{max-height:360px}
   }
   @media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+
+/* ---- Los próximos 10 días (global ensembles, ens10.js) ---- */
+#glob10{margin:0 14px 14px}
+.g-glob{--gc:var(--glob);--gbg:var(--globbg)}
+#glob10 .ghead .help{margin-left:auto}
+#g10{padding:10px 12px 12px;display:grid;gap:10px;min-width:0}
+.g10bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.g10seg{flex-wrap:wrap}
+.g10seg button .n{margin-left:5px;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.g10sort{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ink2)}
+.g10sort select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:4px 6px}
+.g10key{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12.5px;color:var(--ink2)}
+.g10scale{display:flex;gap:3px;flex-wrap:wrap}
+.g10scale span{padding:1px 6px;border-radius:4px;font-size:11.5px;font-variant-numeric:tabular-nums}
+.g10tw{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.g10t{border-collapse:separate;border-spacing:0;width:100%;min-width:820px;font-variant-numeric:tabular-nums}
+.g10t th,.g10t td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+.g10t thead th{background:var(--panel);font-weight:600;font-size:12px;color:var(--ink2);vertical-align:bottom}
+.g10t thead th .dw{display:block;font-weight:700;color:var(--ink);font-size:12.5px}
+.g10t thead th .nm{display:block;font-weight:400;font-size:11px;color:var(--muted)}
+.g10t thead th .nm.short{color:var(--ink2);font-weight:600}
+.g10t th.place,.g10t td.place{position:sticky;left:0;background:var(--panel);text-align:left;z-index:1;min-width:140px;white-space:normal}
+.g10t th.place small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.g10t td.place small{display:block;color:var(--muted);font-size:11.5px;line-height:1.2}
+.g10t tr.band th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:0;padding-bottom:0}
+.g10t td.wrf,.g10t th.wrf{background-image:linear-gradient(var(--g10wrf),var(--g10wrf))}
+.g10t td.late,.g10t th.late{background-image:linear-gradient(var(--g10late),var(--g10late))}
+.g10pill{display:inline-flex;border-radius:999px;overflow:hidden;font-size:12.5px;font-weight:600;line-height:1;min-width:58px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.g10pill span{flex:1;padding:5px 7px;text-align:center}
+.g10pill span+span{border-left:2px solid var(--panel)}
+/* rain classes for the split pills: <1, 1-10, 10-25, 25-50, 50-100, >=100 mm (WRF table and 10-day section) */
+.g10pill .k0,.g10scale .k0{background:var(--g10c0);color:var(--g10t0)} .g10pill .k1,.g10scale .k1{background:var(--g10c1);color:var(--g10t1)}
+.g10pill .k2,.g10scale .k2{background:var(--g10c2);color:var(--g10t2)} .g10pill .k3,.g10scale .k3{background:var(--y25);color:var(--onchip)}
+.g10pill .k4,.g10scale .k4{background:var(--o50);color:var(--onchip)} .g10pill .k5,.g10scale .k5{background:var(--r100);color:#fff}
+#ctab td.pp,th.pp{text-align:center;white-space:nowrap}
+#ctab .g10pill{min-width:76px}
+.g10na,.g10msg{color:var(--muted);font-size:12.5px;margin:0}
+.g10note{margin:0;font-size:12px;color:var(--muted);max-width:110ch}
+@media (max-width:760px){ #glob10{margin:0 8px 14px} .g10t th.place,.g10t td.place{min-width:110px} }
 </style>
 </head>
 <body>
@@ -250,7 +291,7 @@
     </div>
     <div class="tw">
       <table>
-        <thead><tr><th><span data-i18n="Canton">Cantón</span><button class="help" data-help="canton" aria-label="?">?</button></th><th><span data-i18n="Median">Mediana</span><button class="help" data-help="median" aria-label="?">?</button></th><th>P90<button class="help" data-help="p90" aria-label="?">?</button></th></tr></thead>
+        <thead><tr><th><span data-i18n="Canton">Cantón</span><button class="help" data-help="canton" aria-label="?">?</button></th><th class="pp"><span data-i18n="Median">Mediana</span><button class="help" data-help="median" aria-label="?">?</button> · P90<button class="help" data-help="p90" aria-label="?">?</button></th></tr></thead>
         <tbody id="ctab"></tbody>
       </table>
     </div>
@@ -276,7 +317,10 @@
   </section>
 </main>
 
-
+<section id="glob10" class="ogroup g-glob" aria-labelledby="g10title">
+  <div class="ghead"><a class="glink" href="../ens-view/"><span id="g10title">Los próximos 10 días</span> <span aria-hidden="true">↗</span></a><small><span id="g10sub">Ensambles globales</span> · <a href="../ens-view/" id="g10link">Abrir el visor de ensambles globales</a></small><button class="help" data-help="g10" aria-label="?" aria-expanded="false">?</button></div>
+  <div class="panel"><div id="g10"></div></div>
+</section>
 
 <section id="obs">
   <div class="ogroup g-obs">
@@ -333,6 +377,7 @@
 <script src="help.js"></script>
 <script src="app.js"></script>
 <script src="obs.js"></script>
+<script src="ens10.js"></script>
 <script src="png.js"></script>
 <div id="copy" class="copy"></div>
 <script src="partners.js"></script>

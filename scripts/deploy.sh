@@ -17,7 +17,7 @@ rsync -a --chmod=D755,F644 "${EX[@]}" --exclude 'data/' "$ROOT/web/" "$DEST/"
 # cache-bust the app shell: browsers otherwise keep yesterday's app.js
 V=$(date -u +%Y%m%d%H%M)
 for f in "$DEST"/*.html; do
-  sed -i -E "s#(src|href)=\"(app|obs|png|i18n|help|copyright)\.js(\?v=[0-9]+)?\"#\1=\"\2.js?v=$V\"#g; s#href=\"illinois\.css(\?v=[0-9]+)?\"#href=\"illinois.css?v=$V\"#g" "$f"
+  sed -i -E "s#(src|href)=\"(app|obs|png|i18n|help|copyright|partners|ens10)\.js(\?v=[0-9]+)?\"#\1=\"\2.js?v=$V\"#g; s#href=\"illinois\.css(\?v=[0-9]+)?\"#href=\"illinois.css?v=$V\"#g" "$f"
 done
 cp -p "$DATA/data/summary.txt" "$DEST/summary.txt" 2>/dev/null; chmod 644 "$DEST/summary.txt"
 echo "published $(cat "$DATA/data/latest.json") -> $DEST"
