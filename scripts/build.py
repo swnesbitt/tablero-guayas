@@ -688,10 +688,11 @@ def ensemble_text(s10, seats):
     # UIUC WRF ensemble at the seats
     if s10 and s10.get("days"):
         L += ["== UIUC WRF ENSEMBLE AT THE CANTON SEATS (07:00-07:00 Ecuador days) ==",
-              f"Daily rain (mm) at each seat's nearest 3 km cell, across the {len(s10['members'])} WRF members: p10 / median / p90.",
-              "These are point values for the seat, unlike the canton means above.", "",
+              f"Daily rain (mm) at each seat's nearest 3 km cell (spot value), across the {len(s10['members'])} WRF members: p10 / median / p90.",
+              "These are point values for the town, unlike the canton means above. The 10-day chart on the page instead",
+              "averages WRF over the global ensembles' ~28 km cell, so the two sources are compared on the same area.", "",
               f"{'seat':{NW}s}" + "".join(f"{lab(d['start']):>20s}" for d in s10["days"])]
-        for k, rows in s10["seats"].items():
+        for k, rows in s10.get("spot", s10["seats"]).items():
             L.append(f"{names.get(k, k):{NW}s}" + "".join(f"{f'{pct(r, 10):.0f} / {pct(r, 50):.0f} / {pct(r, 90):.0f}':>20s}" for r in rows))
         L.append("")
 
@@ -850,16 +851,24 @@ def main():
     # not percentiles, so the page can accumulate from whichever day it starts at. Nearest 3 km cell.
     first = (12 - init.hour) % 24
     wins = [(h, h + 24) for h in range(first, NH - 23, 24)]
-    seat_out = {}
+    # Two values per seat: "seats" averages every 3 km cell inside the 0.25 deg cell that contains the seat
+    # (the global ensembles' cell, centred on multiples of 0.25 deg, as ens-view's city CSVs record), so the
+    # popup compares like with like; "spot" is the nearest 3 km cell, the rain at the town itself.
+    seat_out, spot_out, frac = {}, {}, {}
     for cn, v in seats.items():
         d2 = (la - v["lat"]) ** 2 + ((lo - v["lon"]) * np.cos(np.radians(v["lat"]))) ** 2
         j, i = np.unravel_index(int(np.argmin(d2)), d2.shape)
-        seat_out[cn] = [[round(float(x), 1) for x in R[:, h0:h1, j, i].sum(1)] for h0, h1 in wins]
+        spot_out[cn] = [[round(float(x), 1) for x in R[:, h0:h1, j, i].sum(1)] for h0, h1 in wins]
+        cy, cx = round(v["lat"] * 4) / 4, round(v["lon"] * 4) / 4
+        inc = (np.abs(la - cy) <= 0.125) & (np.abs(lo - cx) <= 0.125)
+        frac[cn] = int(inc.sum())
+        seat_out[cn] = [[round(float(x), 1) for x in R[:, h0:h1][:, :, inc].sum(1).mean(-1)] for h0, h1 in wins]
     s10 = {
         "window": "12-12 UTC (07-07 Ecuador time)", "members": [f"{d}-{m}" for d, m in mem],
         "days": [{"start": (init + dt.timedelta(hours=h0)).strftime("%Y-%m-%dT%H:%MZ"),
                   "end": (init + dt.timedelta(hours=h1)).strftime("%Y-%m-%dT%H:%MZ")} for h0, h1 in wins],
-        "seats": seat_out}
+        "seats": seat_out, "spot": spot_out, "cells_in_average": frac,
+        "note": "seats = mean over the 0.25 deg cell containing the seat (the global ensembles' cell); spot = nearest 3 km cell"}
     wjson(od / "seats10.json", s10)
 
     # canton table: canton-mean totals per member, then percentiles
