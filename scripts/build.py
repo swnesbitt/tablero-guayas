@@ -50,6 +50,15 @@ def core(c):
 
 CORE = CORE_NEW
 AI = [("aifs", "arg"), ("aigfs", "arg")]
+# Stands in for AIGFS when NOAA's AWS feed has no cycle (ai_prefetch_ec2.sh submits it): GFS ICs with
+# HERN physics, the fastest member (~85 min).  Used only when aigfs-arg is incomplete.
+AIGFS_BACKUP = ("gfs", "hern")
+
+
+def ai(c):
+    if not complete(c, "aigfs", "arg") and complete(c, *AIGFS_BACKUP):
+        return [("aifs", "arg"), AIGFS_BACKUP]
+    return AI
 # Time-lagged member: the operational GFS-ARG control started 6 h later (the 06Z run for the 00Z cycle,
 # 18Z for 12Z).  Its first 6 h, before it starts, are filled from this cycle's gfs-arg (same physics).
 LAG = ("gfs", "arglag6")
@@ -824,7 +833,7 @@ def main():
     c = a.cycle or latest_cycle()
     if not c:
         log("no complete cycle"); return 0
-    mem = [(d, m) for d, m in core(c) + AI + lags(c) if complete(c, d, m)]
+    mem = [(d, m) for d, m in core(c) + ai(c) + lags(c) if complete(c, d, m)]
     od = DATA / "data" / c
     done = od / ".complete"
     init = dt.datetime.strptime(c, "%Y%m%d%H")
