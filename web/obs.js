@@ -2,7 +2,7 @@
 /* Bottom row: observed GOES loop | simulated WRF-GFS clouds (IR) | simulated rain.
  * The three maps share one camera; the middle and right panels share one forecast hour. Uses app.js globals. */
 const OBS_BOX = [[-82.5, -4.5], [-77.5, 0.5]];
-const SAT_BASE = new URL('../sa-view/', document.baseURI).href;
+const SAT_BASE = 'https://weather.climas.illinois.edu/sa-view/';
 const O = { goes: null, wrf: null, rain: null, sat: null, band: 'c13', gtimes: [], gi: 0, wi: 0,
   gplay: null, wplay: null, recording: false, syncing: false };
 
