@@ -13,7 +13,15 @@ mkdir -p "$DEST"
 exec 9>"$DEST/.deploy.lock"; flock -w 600 9
 EX=(--exclude '.htaccess' --exclude '*.bak*' --exclude '*.pre-*' --exclude '*~' --exclude '.tmp*' --exclude '.complete' --exclude '.deploy.lock')
 rsync -a --delete --link-dest="$DATA/data" --chmod=D755,F644 "${EX[@]}" "$DATA/data/" "$DEST/data/" || [ $? -eq 23 ]
-rsync -a --chmod=D755,F644 "${EX[@]}" --exclude 'data/' "$ROOT/web/" "$DEST/"
+rsync -a --chmod=D755,F644 "${EX[@]}" --exclude 'data/' --exclude 'rri/' --exclude 'soil/' "$ROOT/web/" "$DEST/"
+# RRI river views (Modelo hidrológico WRF (RRI)); non-fatal: on failure the last published rri/ files stay
+RT="$DATA/rri"
+( flock -w 120 8 && TABLERO_RRI_OUT="$RT" PYTHONNOUSERSITE=1 timeout 600 /data/NASA/a/snesbitt/mambaforge/envs/py3/bin/python "$ROOT/scripts/rri_rivers.py" ) 8>"$DATA/.rri_refresh.lock" || echo "rri_rivers.py failed (rc $?): RRI views keep the last published files"
+if [ -f "$RT/index.json" ]; then rsync -a --delete --link-dest="$RT" --chmod=D755,F644 --exclude '.*' "$RT/" "$DEST/rri/" || echo "rri rsync failed (rc $?)"; fi
+# WRF soil moisture (scripts/soil_fields.py: SMOIS / MAXSMC of the WRF members); non-fatal: on failure the last published soil/ files stay
+ST="$DATA/soil"
+TABLERO_SOIL_OUT="$ST" TABLERO_SOIL_CENTER=mean PYTHONNOUSERSITE=1 timeout 900 /data/NASA/a/snesbitt/mambaforge/envs/py3/bin/python "$ROOT/scripts/soil_fields.py" >/dev/null || echo "soil_fields.py failed (rc $?): soil keeps the last published files"
+if [ -f "$ST/index.json" ]; then rsync -a --delete --link-dest="$ST" --chmod=D755,F644 --exclude '.*' "$ST/" "$DEST/soil/" || echo "soil rsync failed (rc $?)"; fi
 # cache-bust the app shell: browsers otherwise keep yesterday's app.js
 V=$(date -u +%Y%m%d%H%M)
 for f in "$DEST"/*.html; do

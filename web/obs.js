@@ -3,6 +3,75 @@
  * The three maps share one camera; the middle and right panels share one forecast hour. Uses app.js globals. */
 const OBS_BOX = [[-82.5, -4.5], [-77.5, 0.5]];
 const SAT_BASE = 'https://weather.climas.illinois.edu/sa-view/';
+
+/* IR and water-vapour tiles can arrive as gray palette INDICES (lossy WebP, alpha =
+ * coverage; goesview.sattiles gray_q) rather than coloured PNG. This protocol fetches
+ * one and colours it through the manifest's 255-entry table, scales[kind].lut.
+ * A tile URL is gvlut://<kind>/<absolute https url>. */
+const GV_LUTS = {};
+function gvLut(scales, kind) {
+  if (!GV_LUTS[kind]) {
+    const h = scales[kind].lut, a = new Uint8Array(256 * 3);
+    for (let i = 0; i < 255 * 3; i++) a[i] = parseInt(h.substr(2 * i, 2), 16);
+    GV_LUTS[kind] = a;
+  }
+  return GV_LUTS[kind];
+}
+async function gvColor(blob, L) {
+  const bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(bmp.width, bmp.height)
+    : Object.assign(document.createElement('canvas'), { width: bmp.width, height: bmp.height });
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bmp, 0, 0);
+  bmp.close();
+  const im = g.getImageData(0, 0, c.width, c.height), d = im.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (d[i + 3] < 128) { d[i + 3] = 0; continue; }
+    const k = Math.min(d[i], 254) * 3;
+    d[i] = L[k]; d[i + 1] = L[k + 1]; d[i + 2] = L[k + 2]; d[i + 3] = 255;
+  }
+  return createImageBitmap(im);
+}
+/* Frames can also come as one PMTiles archive each (goesview.pmpack: the server's disk runs
+ * out of inodes on tile folders). gvpm://<kind|raw>/<absolute .pmtiles url>/{z}/{x}/{y}
+ * reads one tile by HTTP Range and colors it like gvlut unless kind is raw. Archives keep
+ * their directory cached; the oldest are dropped past PM_KEEP. */
+const PM = new Map(), PM_KEEP = 600;
+function pmArchive(url) {
+  let p = PM.get(url);
+  if (p) { PM.delete(url); PM.set(url, p); return p; }
+  p = new pmtiles.PMTiles(url);
+  PM.set(url, p);
+  if (PM.size > PM_KEEP) PM.delete(PM.keys().next().value);
+  return p;
+}
+function gvLutProtocol(getScales) {
+  maplibregl.addProtocol('gvlut', async (params, ac) => {
+    const m = params.url.match(/^gvlut:\/\/(\w+)\/(.*)$/);
+    const r = await fetch(m[2], { signal: ac.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}: ${m[2]}`);
+    return { data: await gvColor(await r.blob(), gvLut(getScales(), m[1])) };
+  });
+  maplibregl.addProtocol('gvpm', async (params, ac) => {
+    const m = params.url.match(/^gvpm:\/\/(\w+)\/(.+)\/(\d+)\/(\d+)\/(\d+)$/);
+    const t = await pmArchive(m[2]).getZxy(+m[3], +m[4], +m[5], ac.signal);
+    if (!t) return { data: new Uint8Array() };          // outside the frame's coverage
+    if (m[1] === 'raw') return { data: t.data };
+    return { data: await gvColor(new Blob([t.data]), gvLut(getScales(), m[1])) };
+  });
+}
+/* With pm set (a manifest's archive template), a frame's tiles come out of its archive. */
+function pmUrl(base, pm, id, kind) {
+  return `gvpm://${kind || 'raw'}/${base}${pm.replace('{id}', id)}/{z}/{x}/{y}`;
+}
+/* Tile URL template for one frame of a band: gray-index frames go through gvlut. */
+function gvTileUrl(base, band, bd, t, tmpl, pm) {
+  const png = !bd.lut || (bd.png_times || []).includes(t);
+  if (pm) return pmUrl(base, pm.replace('{band}', band), t, png ? null : bd.lut);
+  const u = base + tmpl.replace('{band}', band).replace('{id}', t).replace('{ext}', png && bd.lut ? 'png' : bd.ext);   // base is absolute
+  return png ? u : `gvlut://${bd.lut}/${u}`;
+}
+gvLutProtocol(() => O.sat.scales);
 const O = { goes: null, wrf: null, rain: null, sat: null, band: 'c13', gtimes: [], gi: 0, wi: 0,
   gplay: null, wplay: null, recording: false, syncing: false };
 
@@ -120,7 +189,7 @@ function setBand(band) {
   O.gtimes.forEach((t, i) => {
     const id = 'g-' + t;
     m.addSource(id, { type: 'raster', tileSize: O.sat.tile || 256, bounds: O.sat.bounds, minzoom: bd.minzoom, maxzoom: bd.maxzoom,
-      tiles: [SAT_BASE + O.sat.tiles.replace('{band}', band).replace('{id}', t).replace('{ext}', bd.ext)] });
+      tiles: [gvTileUrl(SAT_BASE, band, bd, t, O.sat.tiles, O.sat.pm)] });
     m.addLayer({ id, type: 'raster', source: id, paint: { 'raster-opacity': i === O.gtimes.length - 1 ? 1 : 0,
       'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, firstOverlay(m));
   });
