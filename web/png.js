@@ -96,15 +96,26 @@ function legendStrip(W) {
   if (p === 'p50' || p === 'p90') { pal = RAIN; unit = 'mm'; }
   else if (isProb(p)) { pal = PROB; unit = '%'; }
   else if (p === 'w50') { pal = WIND; unit = 'm/s'; }
-  else if (p === 'flow') { pal = FLOW; unit = 'm³/s'; }
+  else if (p === 'wsoil') { pal = SOIL; unit = '%'; labels = SOIL.labels; }   // TEST: WRF soil moisture
+  else if (p === 'flow' || p === 'gflow') { pal = FLOW; unit = 'm³/s'; }
   else if (p === 'pct') { pal = PCT; labels = PCT.labels; }
+  else if (p === 'fprob' && S.rri && S.rri.flood) {     // TEST: WRF-RRI Hydro flood probability (whole forecast window)
+    pal = { colors: S.rri.flood.ramp.map(([, c]) => `rgb(${c.join(',')})`) };
+    labels = S.rri.flood.ramp.map(([v]) => Math.round(v * 100) + '%');
+  }
+  else if (p === 'rstat' && S.rri) {          // TEST: WRF-RRI Hydro river status (GEOGLOWS outside the WRF-RRI Hydro area is not in the strip)
+    pal = { colors: RST_KEYS.map(([c]) => c) };
+    labels = RST_KEYS.map(([, l]) => t(l));
+  }
   else { pal = RPC; unit = t('yr'); labels = RPC.labels; }
   const H = 64 * SC, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x = c.getContext('2d');
   x.fillStyle = PC.panel; x.fillRect(0, 0, W, H);
   x.textBaseline = 'top'; x.fillStyle = PC.ink; x.font = `600 ${12.5 * SC}px ${PFONT}`;
-  x.fillText(`${prodLabel(p)} · ${periodName(S.period)}${unit ? ' (' + unit + ')' : ''}`, 14 * SC, 10 * SC);
-  const n = pal.colors.length, sw = Math.min(56 * SC, (W - 28 * SC) / n), y0 = 32 * SC;
+  const src = isGG(p) ? t('GEOGLOWS (provisional, global model)') + ' · ' : isRiver(p) ? t('WRF-RRI Hydro') + ' · ' : '';
+  const per = p === 'fprob' ? t('whole WRF-RRI Hydro forecast') : p === 'wsoil' && S.soilStart ? t('Start of the forecast') : p === 'wsoil' ? t('End of the period') + ' · ' + periodName(S.period) : periodName(S.period);
+  x.fillText(`${src}${prodLabel(p)} · ${per}${unit ? ' (' + unit + ')' : ''}`, 14 * SC, 10 * SC);
+  const n = pal.colors.length, sw = Math.min((p === 'rstat' && S.rri ? 104 : 56) * SC, (W - 28 * SC) / n), y0 = 32 * SC;
   pal.colors.forEach((col, i) => {
     x.fillStyle = col; x.fillRect(14 * SC + i * sw, y0, sw, 11 * SC);
     x.fillStyle = PC.ink2; x.font = `${11 * SC}px ${PFONT}`; x.textAlign = 'center';
@@ -115,16 +126,65 @@ function legendStrip(W) {
 }
 
 async function pngMap() {
-  if (!S.map || !window.html2canvas) return;
+  if (!S.map) return;
   await new Promise((r) => { S.map.once('idle', r); S.map.triggerRepaint(); });
   const noLegend = (el) => skip(el) || el.id === 'legend';
-  const map = await html2canvas(document.querySelector('#mid .mapwrap'), { scale: SC, useCORS: true, backgroundColor: PC.panel, ignoreElements: noLegend });
-  const leg = legendStrip(map.width);
-  const body = document.createElement('canvas'); body.width = map.width; body.height = map.height + leg.height;
+  const wrap = document.querySelector('#mid .mapwrap'), cv = S.map.getCanvas();
+  const r = wrap.getBoundingClientRect(), cr = cv.getBoundingClientRect();
+  // At most ~4 MP: iOS Safari refuses big canvases (and caps total canvas memory), which is what made
+  // the old html2canvas copy of the 3x-density WebGL canvas fail on phones.
+  const sc = Math.min(SC, Math.sqrt(4e6 / (r.width * r.height)));
+  const W = Math.round(r.width * sc), H = Math.round(r.height * sc);
+  const map = document.createElement('canvas'); map.width = W; map.height = H;
+  const mx = map.getContext('2d');
+  if (!mx) throw new Error(`canvas ${W}x${H} refused`);
+  mx.fillStyle = PC.panel; mx.fillRect(0, 0, W, H);
+  const clean = (c) => { try { c.getContext('2d').getImageData(0, 0, 1, 1); return true; } catch (e) { return false; } };
+  // the map itself straight from the WebGL buffer (kept by preserveDrawingBuffer), no html2canvas copy
+  mx.drawImage(cv, (cr.left - r.left) * sc, (cr.top - r.top) * sc, cr.width * sc, cr.height * sc);
+  if (!clean(map)) throw new Error('map layer tainted');
+  // place labels, marker and pop-up: html2canvas of the DOM only, map canvas left out.  Safari can taint
+  // a canvas that html2canvas drew SVG into, so it is checked on a scratch copy and, if tainted, the
+  // labels are drawn by hand instead.
+  let dom = null;
+  if (window.html2canvas) {
+    try {
+      dom = await html2canvas(wrap, { scale: sc, backgroundColor: null, useCORS: true,
+        ignoreElements: (el) => noLegend(el) || el.tagName === 'CANVAS' || el.classList.contains('maplibregl-popup'),
+        onclone: (doc) => { for (const q of ['#mid .mapwrap', '#map', '#map .maplibregl-canvas-container'])
+          doc.querySelectorAll(q).forEach((e) => (e.style.background = 'transparent')); } });
+      if (!clean(dom)) { console.warn('png: html2canvas layer tainted, drawing labels by hand'); dom = null; }
+    } catch (e) { console.warn('png: html2canvas layer failed', e); dom = null; }
+  }
+  if (dom) mx.drawImage(dom, 0, 0, W, H);
+  else wrap.querySelectorAll('.maplibregl-marker').forEach((m) => {
+    const b = m.getBoundingClientRect(), txt = (m.textContent || '').trim();
+    const x0 = (b.left - r.left) * sc, y0 = (b.top - r.top) * sc, cs = getComputedStyle(m);
+    if (!txt) {                                            // the point marker: a navy pin
+      const cx = x0 + b.width * sc / 2, cy = y0 + b.height * sc * 0.4, rr = Math.min(b.width, b.height) * sc * 0.35;
+      mx.fillStyle = PC.ens; mx.beginPath(); mx.arc(cx, cy, rr, 0, 2 * Math.PI); mx.fill();
+      mx.fillStyle = '#fff'; mx.beginPath(); mx.arc(cx, cy, rr * 0.4, 0, 2 * Math.PI); mx.fill();
+      return;
+    }
+    const fs = parseFloat(cs.fontSize) || 13;
+    mx.font = `${cs.fontWeight || 600} ${fs * sc}px ${PFONT}`; mx.textBaseline = 'middle';
+    const ty = y0 + b.height * sc / 2, dot = 5 * sc;
+    mx.lineWidth = 3 * sc; mx.strokeStyle = '#fff'; mx.fillStyle = '#fff';
+    mx.beginPath(); mx.arc(x0 + dot, ty, dot, 0, 2 * Math.PI); mx.fill();
+    mx.lineWidth = 1.6 * sc; mx.strokeStyle = PC.ink; mx.stroke();
+    mx.lineWidth = 3 * sc; mx.strokeStyle = 'rgba(255,255,255,0.9)'; mx.strokeText(txt, x0 + 3 * dot, ty);
+    mx.fillStyle = PC.ink; mx.fillText(txt, x0 + 3 * dot, ty);
+  });
+  if (!clean(map)) throw new Error('labels layer tainted');
+  const leg = legendStrip(W);
+  const body = document.createElement('canvas'); body.width = W; body.height = H + leg.height;
   const bx = body.getContext('2d');
-  bx.drawImage(map, 0, 0); bx.drawImage(leg, 0, map.height);
-  bx.fillStyle = PC.line; bx.fillRect(0, map.height, map.width, SC);
-  frame(body, `${prodLabel(S.prod)} · ${perText()}`, `climas_tablero_mapa_${S.prod}_${S.cycle}_${perTag()}.png`);
+  if (!bx) throw new Error(`canvas ${W}x${H + leg.height} refused`);
+  bx.drawImage(map, 0, 0); bx.drawImage(leg, 0, H);
+  bx.fillStyle = PC.line; bx.fillRect(0, H, W, SC);
+  const fp = S.prod === 'fprob' && S.rri;     // TEST: flood probability covers the whole WRF-RRI Hydro forecast, named by the WRF-RRI Hydro run shown
+  frame(body, fp ? `${t('WRF-RRI Hydro')} · ${prodLabel(S.prod)} · ${t('whole WRF-RRI Hydro forecast')} · WRF-RRI Hydro ${S.rri.rri_cycle.slice(8)}Z ${S.rri.rri_cycle.slice(6, 8)}/${S.rri.rri_cycle.slice(4, 6)}`
+    : `${prodLabel(S.prod)} · ${perText()}`, `climas_tablero_mapa_${S.prod}_${S.cycle}_${fp ? 'rri' + S.rri.rri_cycle : perTag()}.png`);
 }
 
 /* (3) Right-panel charts as shown. */
@@ -167,7 +227,7 @@ async function pngGlob() {
 READY.then(() => {
   const busy = (btn, fn) => async () => {
     const old = btn.textContent; btn.disabled = true; btn.textContent = '…';
-    try { await fn(); } catch (e) { console.error(e); toast(t('Could not create the image.')); }
+    try { await fn(); } catch (e) { console.error(e); toast(t('Could not create the image.') + (e && e.message ? ` (${e.message})` : '')); }
     btn.disabled = false; btn.textContent = old;
   };
   $('pngtable').onclick = busy($('pngtable'), pngTable);

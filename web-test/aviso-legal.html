@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="es" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aviso legal · Tablero de Guayas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+  :root{color-scheme:light;--bg:#fbfbfa;--panel:#ffffff;--ink:#15150f;--ink2:#55554c;--muted:#83837b;--line:#e3e3dc;--accent:#0b3d91}
+  :root[data-theme="dark"]{color-scheme:dark;--bg:#15161a;--panel:#1d1f24;--ink:#f2f2ee;--ink2:#b9b9b0;--muted:#8a8a80;--line:#2e3037;--accent:#5b9bf5}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header a.back{color:var(--accent);text-decoration:none;font-weight:600}
+  .spacer{flex:1}
+  button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer}
+  button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  main{max-width:72ch;margin:0 auto;padding:28px 16px 48px}
+  h1{font-size:26px;line-height:1.2;margin:0 0 6px;text-wrap:balance}
+  .meta{color:var(--muted);font-size:13px;margin:0 0 24px}
+  h2{font-size:16px;margin:26px 0 6px}
+  p,li{color:var(--ink)}
+  ul{padding-left:20px}
+  a{color:var(--accent)}
+  .lang-en{display:none}
+  html[lang="en"] .lang-es{display:none}
+  html[lang="en"] .lang-en{display:block}
+</style>
+<link rel="stylesheet" href="illinois.css">
+</head>
+<body>
+<header>
+  <a class="back" href="./"><span class="lang-es" style="display:inline">← Tablero de Guayas</span></a>
+  <div class="spacer"></div>
+  <button id="lang">EN</button>
+</header>
+<main>
+
+<section class="lang-es">
+  <h1>Aviso legal y exención de responsabilidad</h1>
+  <p class="meta">Tablero de Guayas · Departamento de Clima, Meteorología y Ciencias Atmosféricas, Universidad de Illinois</p>
+
+  <h2>1. Producto no oficial</h2>
+  <p>El Tablero de Guayas es un producto experimental de investigación del Departamento de Clima, Meteorología y Ciencias Atmosféricas (CliMAS) de la Universidad de Illinois. No es un pronóstico, aviso ni alerta oficial. En Ecuador, los pronósticos, avisos y alertas oficiales son emitidos por el <a href="https://www.inamhi.gob.ec/" target="_blank" rel="noopener">Instituto Nacional de Meteorología e Hidrología (INAMHI)</a>, y la gestión de emergencias corresponde a la Secretaría Nacional de Gestión de Riesgos y a las autoridades locales. Ante cualquier decisión que afecte la vida, la salud, la propiedad o la seguridad, consulte siempre esas fuentes oficiales.</p>
+
+  <h2>2. Naturaleza de la información</h2>
+  <p>La información se genera automáticamente a partir de modelos numéricos (un ensamble del modelo WRF a 3 km, el modelo WRF-RRI Hydro de la cuenca del Guayas, y el modelo hidrológico global GEOGLOWS) y no es revisada por un pronosticador antes de publicarse. Los modelos tienen errores y sesgos conocidos y desconocidos; en particular, GEOGLOWS sobrestima el caudal en la cuenca del Guayas y el caudal simulado por WRF-RRI Hydro todavía es algo menor que el medido. El resumen de texto es redactado por un modelo de lenguaje y, aunque se verifica automáticamente contra los datos, puede contener errores u omisiones. Los pronósticos pueden cambiar sustancialmente entre un ciclo y el siguiente, y el sitio puede no actualizarse, mostrar datos desactualizados o no estar disponible.</p>
+
+  <h2>3. Sin garantías</h2>
+  <p>Toda la información se proporciona "tal cual" y "según disponibilidad", sin garantías de ningún tipo, expresas o implícitas, incluidas, entre otras, las garantías de exactitud, integridad, puntualidad, comerciabilidad o idoneidad para un propósito particular.</p>
+
+  <h2>4. Limitación de responsabilidad</h2>
+  <p>En la máxima medida permitida por la ley, la Universidad de Illinois, su Junta de Síndicos, el Departamento de Clima, Meteorología y Ciencias Atmosféricas, y sus empleados, estudiantes, colaboradores y proveedores de datos no serán responsables de ningún daño o pérdida, directo, indirecto, incidental, especial, consecuente o de otro tipo, incluidos daños personales, pérdida de vidas, daños a la propiedad, pérdidas económicas o interrupción de actividades, que resulte del uso, la interpretación o la imposibilidad de uso de esta información, o de cualquier decisión o acción tomada, o no tomada, con base en ella. Quien use esta información lo hace bajo su propio riesgo y acepta toda la responsabilidad derivada de ese uso.</p>
+
+  <h2>5. Datos de terceros</h2>
+  <p>El tablero usa datos y productos de terceros, entre ellos el modelo WRF-RRI Hydro (Rainfall-Runoff-Inundation; PWRI/ICHARM), la lluvia satelital NASA GPM IMERG, CHIRPS, la frecuencia de agua de Sentinel-1 (CEMS Global Flood Monitoring), GEOGLOWS (ECMWF y Brigham Young University), los modelos GFS y AIGFS (NOAA), IFS y AIFS (ECMWF) e ICON (© Deutscher Wetterdienst, CC BY 4.0) que impulsan el ensamble WRF, los ensambles globales IFS ENS y AIFS ENS (ECMWF Open Data, CC BY 4.0), GEFS y AIGEFS (NOAA, dominio público) e ICON-EPS (© Deutscher Wetterdienst, CC BY 4.0) de la sección de 10 días, límites administrativos de GADM y mapas base de OpenStreetMap y CARTO. Esos datos están sujetos a sus propias licencias y condiciones. Su inclusión no implica respaldo de la Universidad de Illinois ni de dichos terceros.</p>
+
+  <h2>6. Cambios</h2>
+  <p>El contenido, los métodos y la disponibilidad del tablero pueden cambiar o suspenderse en cualquier momento sin previo aviso. Este aviso también puede modificarse; la versión publicada en esta página es la vigente.</p>
+
+  <h2 id="licencia">7. Licencia: uso no comercial</h2>
+  <p>Salvo indicación en contrario, los productos de este tablero (mapas, gráficos, textos e imágenes exportadas) son © Board of Trustees of the University of Illinois y se comparten bajo la licencia <a href="https://creativecommons.org/licenses/by-nc/4.0/deed.es" target="_blank" rel="license noopener">Creative Commons Atribución-NoComercial 4.0 Internacional (CC BY-NC 4.0)</a>. Resumen de la licencia:</p>
+  <p><strong>Usted es libre de:</strong></p>
+  <ul>
+    <li><strong>Compartir</strong> — copiar y redistribuir el material en cualquier medio o formato.</li>
+    <li><strong>Adaptar</strong> — remezclar, transformar y construir a partir del material.</li>
+  </ul>
+  <p>La licenciante no puede revocar estas libertades en tanto usted siga los términos de la licencia.</p>
+  <p><strong>Bajo los siguientes términos:</strong></p>
+  <ul>
+    <li><strong>Atribución</strong> — Usted debe dar crédito de manera adecuada, brindar un enlace a la licencia e indicar si se han realizado cambios. Puede hacerlo en cualquier forma razonable, pero no de forma tal que sugiera que usted o su uso tienen el apoyo de la licenciante.</li>
+    <li><strong>NoComercial</strong> — Usted no puede hacer uso del material con propósitos comerciales.</li>
+    <li><strong>No hay restricciones adicionales</strong> — No puede aplicar términos legales ni medidas tecnológicas que restrinjan legalmente a otros hacer cualquier uso permitido por la licencia.</li>
+  </ul>
+  <p>Texto legal completo: <a href="https://creativecommons.org/licenses/by-nc/4.0/legalcode.es" target="_blank" rel="noopener">creativecommons.org/licenses/by-nc/4.0/legalcode.es</a>. Atribución sugerida: «Fuente: CliMAS, Universidad de Illinois — Tablero de Guayas (CC BY-NC 4.0)».</p>
+  <p>Los datos de terceros (GEOGLOWS, GFS, IFS, límites de GADM, mapas base de OpenStreetMap y CARTO) mantienen sus propias licencias; los límites de GADM, por ejemplo, solo pueden usarse con fines no comerciales. Para un uso comercial, comuníquese con el Departamento de Clima, Meteorología y Ciencias Atmosféricas.</p>
+</section>
+
+<section class="lang-en">
+  <h1>Legal notice and disclaimer</h1>
+  <p class="meta">Guayas Dashboard · Department of Climate, Meteorology &amp; Atmospheric Sciences, University of Illinois</p>
+
+  <h2>1. Unofficial product</h2>
+  <p>The Guayas Dashboard is an experimental research product of the Department of Climate, Meteorology &amp; Atmospheric Sciences (CliMAS) at the University of Illinois. It is not an official forecast, warning or alert. In Ecuador, official forecasts, warnings and alerts are issued by the <a href="https://www.inamhi.gob.ec/" target="_blank" rel="noopener">National Institute of Meteorology and Hydrology (INAMHI)</a>, and emergency management is the responsibility of the National Secretariat for Risk Management and local authorities. For any decision affecting life, health, property or safety, always consult those official sources.</p>
+
+  <h2>2. Nature of the information</h2>
+  <p>The information is generated automatically from numerical models (a 3 km WRF ensemble, the WRF-RRI Hydro model of the Guayas basin, and the GEOGLOWS global hydrologic model) and is not reviewed by a forecaster before publication. The models have known and unknown errors and biases; in particular, GEOGLOWS overestimates streamflow in the Guayas basin and WRF-RRI Hydro's simulated discharge is still somewhat below measured. The text summary is written by a language model and, although it is checked automatically against the data, it may contain errors or omissions. Forecasts can change substantially from one cycle to the next, and the site may fail to update, show outdated data or be unavailable.</p>
+
+  <h2>3. No warranty</h2>
+  <p>All information is provided "as is" and "as available," without warranties of any kind, express or implied, including but not limited to warranties of accuracy, completeness, timeliness, merchantability or fitness for a particular purpose.</p>
+
+  <h2>4. Limitation of liability</h2>
+  <p>To the fullest extent permitted by law, the University of Illinois, its Board of Trustees, the Department of Climate, Meteorology &amp; Atmospheric Sciences, and their employees, students, collaborators and data providers shall not be liable for any damage or loss, whether direct, indirect, incidental, special, consequential or otherwise, including personal injury, loss of life, property damage, economic loss or business interruption, arising from the use, interpretation or inability to use this information, or from any decision or action taken, or not taken, on the basis of it. Anyone who uses this information does so at their own risk and accepts all responsibility arising from that use.</p>
+
+  <h2>5. Third-party data</h2>
+  <p>The dashboard uses third-party data and products, including the WRF-RRI Hydro model (Rainfall-Runoff-Inundation; PWRI/ICHARM), NASA GPM IMERG satellite rain, CHIRPS, Sentinel-1 water frequency (CEMS Global Flood Monitoring), GEOGLOWS (ECMWF and Brigham Young University), the GFS and AIGFS (NOAA), IFS and AIFS (ECMWF) and ICON (© Deutscher Wetterdienst, CC BY 4.0) models that drive the WRF ensemble, the IFS ENS and AIFS ENS (ECMWF Open Data, CC BY 4.0), GEFS and AIGEFS (NOAA, public domain) and ICON-EPS (© Deutscher Wetterdienst, CC BY 4.0) global ensembles in the 10-day section, GADM administrative boundaries, and OpenStreetMap and CARTO basemaps. Those data are subject to their own licenses and terms. Their inclusion does not imply endorsement by the University of Illinois or by those third parties.</p>
+
+  <h2>6. Changes</h2>
+  <p>The dashboard's content, methods and availability may change or be discontinued at any time without notice. This notice may also be revised; the version published on this page is the one in effect.</p>
+
+  <h2 id="license">7. License: non-commercial use</h2>
+  <p>Unless otherwise noted, the products of this dashboard (maps, charts, text and exported images) are © Board of Trustees of the University of Illinois and are shared under the <a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="license noopener">Creative Commons Attribution-NonCommercial 4.0 International license (CC BY-NC 4.0)</a>. License summary:</p>
+  <p><strong>You are free to:</strong></p>
+  <ul>
+    <li><strong>Share</strong> — copy and redistribute the material in any medium or format.</li>
+    <li><strong>Adapt</strong> — remix, transform, and build upon the material.</li>
+  </ul>
+  <p>The licensor cannot revoke these freedoms as long as you follow the license terms.</p>
+  <p><strong>Under the following terms:</strong></p>
+  <ul>
+    <li><strong>Attribution</strong> — You must give appropriate credit, provide a link to the license, and indicate if changes were made. You may do so in any reasonable manner, but not in any way that suggests the licensor endorses you or your use.</li>
+    <li><strong>NonCommercial</strong> — You may not use the material for commercial purposes.</li>
+    <li><strong>No additional restrictions</strong> — You may not apply legal terms or technological measures that legally restrict others from doing anything the license permits.</li>
+  </ul>
+  <p>Full legal code: <a href="https://creativecommons.org/licenses/by-nc/4.0/legalcode" target="_blank" rel="noopener">creativecommons.org/licenses/by-nc/4.0/legalcode</a>. Suggested attribution: "Source: CliMAS, University of Illinois — Guayas Dashboard (CC BY-NC 4.0)".</p>
+  <p>Third-party data (GEOGLOWS, GFS, IFS, GADM boundaries, OpenStreetMap and CARTO basemaps) keep their own licenses; GADM boundaries, for example, may be used for non-commercial purposes only. For commercial use, contact the Department of Climate, Meteorology &amp; Atmospheric Sciences.</p>
+</section>
+
+</main>
+<script>
+(function () {
+  var lang = 'es';
+  try { lang = new URLSearchParams(location.search).get('lang') || localStorage.getItem('tg.lang') || 'es'; } catch (e) {}
+  function apply() {
+    document.documentElement.lang = lang;
+    document.getElementById('lang').textContent = lang === 'es' ? 'EN' : 'ES';
+    document.title = lang === 'es' ? 'Aviso legal · Tablero de Guayas' : 'Legal notice · Guayas Dashboard';
+    document.querySelector('.back span').textContent = lang === 'es' ? '← Tablero de Guayas' : '← Guayas Dashboard';
+  }
+  document.getElementById('lang').onclick = function () {
+    lang = lang === 'es' ? 'en' : 'es';
+    try { localStorage.setItem('tg.lang', lang); } catch (e) {}
+    apply(); if (window.renderCopy) renderCopy();
+  };
+  apply();
+})();
+</script>
+<div id="copy" class="copy"></div>
+<script src="partners.js"></script>
+<script src="copyright.js"></script>
+</body>
+</html>

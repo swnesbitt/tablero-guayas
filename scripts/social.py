@@ -101,6 +101,12 @@ def ens_label(meta):
     return f"{c[6:8]}/{c[4:6]} {c[8:10]}" + (f"/{lag[8:10]}Z" if lag else "Z")
 
 
+def ens_count(meta):
+    """'12 miembros', or '10 de 12 miembros' while runs are still pending (preliminary build)."""
+    n, tot = len(meta["members"]), len(meta["members"]) + len(meta.get("pending") or [])
+    return f"{n} miembros" if n == tot else f"{n} de {tot} miembros"
+
+
 def footer(ax, label):
     y = H - 118
     ax.add_patch(plt.Rectangle((0, y - 14), W, 1.5, color=LINE))
@@ -112,7 +118,7 @@ def footer(ax, label):
     else:
         x = 48
     ax.text(x, y + 34, "Pronósticos de la Universidad de Illinois", color=INK, fontsize=22, family=F["body"], weight="bold", va="center")
-    ax.text(x, y + 66, f"Experimental, no oficial · Consulte los avisos del INAMHI · ensamble WRF {label}",
+    ax.text(x, y + 66, f"Experimental, no oficial · Consulte los avisos del INAMHI · Illinois Forecast Ensemble {label}",
             color=INK2, fontsize=17, family=F["body"], va="center")
     ax.text(x, y + 94, SITE, color="#1d58a7", fontsize=17, family=F["body"], va="center")
 
@@ -159,7 +165,7 @@ def slide_map(meta, geo, out):
     rows = sorted(meta["cantons"], key=lambda c: -c["per"][0][1])
     val = {c["id"]: c["per"][0] for c in meta["cantons"]}
     fig, ax = canvas()
-    header(ax, "Ensamble WRF de 3 km · 10 miembros", "Lluvia en 24 horas",
+    header(ax, f"Illinois Forecast Ensemble · {ens_count(meta)}", "Lluvia en 24 horas",
            f"En mm · {local(per['start_local'])} → {local(per['end_local'])} (hora de Ecuador)")
     # map box: fit Guayas cantons into x 48..1032, y 240..860, lon/lat with cos(lat) aspect
     xs, ys = [], []
@@ -252,7 +258,7 @@ def slide_10day(cities, wrf_label, out, n_places=6):
     legend(ax, 1046, "Lluvia diaria (mm):")
     ax.text(48, 1092, "Celdas de unos 25 km: el valor de la celda que contiene cada ciudad. Para los próximos",
             fontsize=16.5, family=F["body"], color=INK2, va="center")
-    ax.text(48, 1118, "3 días, el ensamble WRF de 3 km es más detallado.",
+    ax.text(48, 1118, "3 días, el Illinois Forecast Ensemble (3 km) es más detallado.",
             fontsize=16.5, family=F["body"], color=INK2, va="center")
     ax.text(48, 1150, "IFS ENS, AIFS ENS (ECMWF) · GEFS, AIGEFS (NOAA) · ICON-EPS © DWD",
             fontsize=15, family=F["body"], color=MUTED, va="center")
@@ -290,7 +296,7 @@ def slide_hourly(meta, ser, out):
             for c in meta["cantons"]}
     order = sorted(rows, key=lambda cn: -rows[cn][1][0])
     fig, ax = canvas()
-    header(ax, "Ensamble WRF de 3 km · 10 miembros", "Lluvia hora por hora",
+    header(ax, f"Illinois Forecast Ensemble · {ens_count(meta)}", "Lluvia hora por hora",
            f"En mm · de las 07h00 del {lab(day)} a las 07h00 del {lab(nd)} (hora de Ecuador)")
     x0, cw, r0, rh = 262, 22, 316, 29
     xh = x0 + 24 * cw + 52                  # largest hourly P90
@@ -344,7 +350,7 @@ def caption(meta, per, rows, cities, keep):
     lines += ["", "Próximos 10 días en Guayaquil (gran ensamble global): " +
               (f"días con P90 de 25 mm o más: {', '.join(day(i) for i in wet)}." if wet
                else "ningún día con P90 de 25 mm o más."),
-              "", f"Pronóstico experimental de la Universidad de Illinois, ensamble WRF {ens_label(meta)}"
+              "", f"Pronóstico experimental de la Universidad de Illinois, Illinois Forecast Ensemble ({ens_count(meta)}), {ens_label(meta)}"
               + (f" (ciclo {meta['cycle'][8:10]}Z, actualizado con la corrida de las {meta['lag'][8:10]}Z)." if meta.get("lag") else "."),
               "No es un aviso oficial: consulte al INAMHI (inamhi.gob.ec) y a la Secretaría de Gestión de Riesgos.",
               f"Más: {SITE}", "", "#Guayas #Guayaquil #lluvia #pronóstico #ElNiño"]

@@ -13,7 +13,7 @@ are separate jobs and often finish later, and the time-lagged 06Z/18Z GFS-ARG
 member arrives about an hour after the 00Z/12Z ensemble).
 """
 import time, urllib.error
-import argparse, datetime as dt, glob, gzip, json, os, re, sys, tempfile, urllib.request, html
+import argparse, datetime as dt, glob, gzip, json, os, re, shutil, sys, tempfile, urllib.request, html
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +30,8 @@ BASIN = "/data/keeling/a/snesbitt/python/alertas/gis/guayas_basin.geojson"   # H
 SEATS = Path(__file__).with_name("seats.json")
 GG_WEB = Path("/data/elnino-ec/a/web/geoglows/data")
 SECRET = "/data/keeling/a/snesbitt/.secrets/lumen.env"
+CLAUDE_SECRET = "/data/keeling/a/snesbitt/.secrets/anthropic.env"   # ANTHROPIC_API_KEY=...; fallback when Lumen fails
+CLAUDE_MODEL = "claude-opus-5-5"
 TZ_H = -5
 NH = 72          # set per cycle in main(): 72 h runs before 2026102800, 82 h after
 
@@ -44,20 +46,48 @@ CORE_NEW = ([("gfs", m) for m in ("arg", "argnssl", "argmynn", "hernmynn")]
             + [("ifs", m) for m in ("arg", "argnssl")] + [("icon", m) for m in ("arg", "argnssl")])
 
 
+# 2026111900: the GFS MYNN member argmynn (wettest PBL in the Nov comparison) gave way to argacm2 (ACM2 PBL,
+# Pleim-Xiu surface layer and LSM).
+ACM2_SWITCH = "2026111900"
+CORE_ACM2 = [(d, "argacm2" if (d, m) == ("gfs", "argmynn") else m) for d, m in CORE_NEW]
+
+
+# 2026112200: gfs-argnssl and icon-hern gave way to two MPAS-A members (15-3.5 km mesh, convection-permitting
+# suite), converted to the d02 grid by mpas/tools/mpas2wrf.py.  The core loses gfs-argnssl; the MPAS pair sits
+# with AIFS as members that join when complete but never hold the cycle (they finish ~08:15Z / ~20:15Z).
+MPAS_SWITCH = "2026112200"
+CORE_MPAS = [dm for dm in CORE_ACM2 if dm != ("gfs", "argnssl")]
+MPAS = [("gfs", "mpascp"), ("icon", "mpascp"), ("ifs", "mpascp")]   # ifs-mpascp added (not a swap), ~11:00Z / ~23:00Z
+
+# 2026112500: for IFS and ICON, argnssl gave way to combomynnweno (MYNN-EDMF PBL + WENO-PD moisture advection +
+# Kevin's combo dynamics, Thompson as ARG).  A one-for-one swap: the core keeps its size.
+COMBO_SWITCH = "2026112500"
+CORE_COMBO = [(d, "combomynnweno" if d in ("ifs", "icon") and m == "argnssl" else m) for d, m in CORE_MPAS]
+# 2026112800: gfs-hernmynn dropped (wettest member against IMERG over the basin, +43% in Nov): 10 members.
+HERN_DROP = "2026112800"
+CORE_10 = [dm for dm in CORE_COMBO if dm != ("gfs", "hernmynn")]
+
+
 def core(c):
-    return CORE_OLD if str(c) < ROSTER_SWITCH else CORE_NEW
+    c = str(c)
+    return (CORE_OLD if c < ROSTER_SWITCH else CORE_NEW if c < ACM2_SWITCH
+            else CORE_ACM2 if c < MPAS_SWITCH else CORE_MPAS if c < COMBO_SWITCH else CORE_COMBO if c < HERN_DROP
+            else CORE_10)
 
 
-CORE = CORE_NEW
+CORE = CORE_ACM2
 AI = [("aifs", "arg"), ("aigfs", "arg")]
-# Stands in for AIGFS when NOAA's AWS feed has no cycle (ai_prefetch_ec2.sh submits it): GFS ICs with
-# HERN physics, the fastest member (~85 min).  Used only when aigfs-arg is incomplete.
-AIGFS_BACKUP = ("gfs", "hern")
+# Stands in for AIGFS when NOAA's AWS feed has no cycle (ai_prefetch_ec2.sh submits it): HERN physics,
+# the fastest member (~85 min), on ICON ICs from 2026110800 (GFS before).  Used only when aigfs-arg is incomplete.
+AIGFS_BACKUP = [("icon", "hern"), ("gfs", "hern")]
 
 
 def ai(c):
-    if not complete(c, "aigfs", "arg") and complete(c, *AIGFS_BACKUP):
-        return [("aifs", "arg"), AIGFS_BACKUP]
+    if str(c) >= MPAS_SWITCH:
+        return [("aifs", "arg")] + MPAS
+    b = None if complete(c, "aigfs", "arg") else next((b for b in AIGFS_BACKUP if complete(c, *b)), None)
+    if b:
+        return [("aifs", "arg"), b]
     return AI
 # Time-lagged member: the operational GFS-ARG control started 6 h later (the 06Z run for the 00Z cycle,
 # 18Z for 12Z).  Its first 6 h, before it starts, are filled from this cycle's gfs-arg (same physics).
@@ -123,10 +153,42 @@ def complete(c, drv, m):
     return len(files(c, drv, m)) >= need
 
 
+ENSLOG = "/data/elnino-ec/a/snesbitt/wrf_ec2/ens/logs"
+
+
+def driver_done(c, drv):
+    """True when an ens_cycle.sh job for this cycle and driver has finished (any rc), per its log."""
+    pat = re.compile(rf"cycle {c} {drv} \(\w+\) done rc=")
+    cut = time.time() - 3 * 86400
+    for f in glob.glob(f"{ENSLOG}/cycle-*.out"):
+        try:
+            if os.path.getmtime(f) < cut:
+                continue
+            with open(f, errors="replace") as fh:
+                if pat.search(fh.read()):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
 def latest_cycle():
-    cs = sorted({os.path.basename(d).split("-")[0] for d in glob.glob(f"{EC2}/ens/fcsts/*-gfs-argnssl")}, reverse=True)
+    # A cycle is ready when every core member is complete, or when at most one is missing and that
+    # member's driver job has already finished (a failed member must not hold the site on an old cycle).
+    # From 2026112200 the site publishes in stages (user, 2026-11-22): first once the GFS- and ICON-driven WRF
+    # members are done (~08:00Z / ~20:00Z), then rebuilds as each later member lands (MPAS ~08:15, WRF-IFS ~10:20,
+    # MPAS-IFS ~11:00, the 06Z/18Z lagged GFS ~11:40), since build() rebuilds whenever the member count grows.
+    # So IFS no longer gates the cycle, and cycles are found by a GFS member (the IFS dirs appear only at ~10:20Z).
+    # found by gfs-argacm2 (from 2026111900) or gfs-hernmynn (until 2026112712; dropped from 2026112800)
+    cs = sorted({os.path.basename(d).split("-")[0] for g in ("hernmynn", "argacm2")
+                 for d in glob.glob(f"{EC2}/ens/fcsts/*-gfs-{g}")}, reverse=True)
     for c in cs[:8]:
-        if all(complete(c, d, m) for d, m in core(c)):
+        gate = [dm for dm in core(c) if not (str(c) >= MPAS_SWITCH and dm[0] == "ifs")]
+        miss = [(d, m) for d, m in gate if not complete(c, d, m)]
+        if not miss:
+            return c
+        if len(miss) == 1 and driver_done(c, miss[0][0]):
+            log(f"{c}: {miss[0][0]}-{miss[0][1]} missing after its job finished; building without it")
             return c
     return None
 
@@ -175,7 +237,8 @@ def basin():
 
 def grid(c, prov, bas):
     """The maps cover the province AND the Guayas basin, which reaches north and east into the Andes."""
-    with Dataset(files(c, *CORE[0])[0]) as nc:
+    first = next((m for m in core(c) + ai(c) if files(c, *m)), CORE[0])   # any member: GFS ARG may be missing
+    with Dataset(files(c, *first)[0]) as nc:
         la = np.asarray(nc["XLAT"][0]); lo = np.asarray(nc["XLONG"][0])
     b = unary_union([prov, bas]).bounds; pad = 0.06
     m = (lo >= b[0] - pad) & (lo <= b[2] + pad) & (la >= b[1] - pad) & (la <= b[3] + pad)
@@ -265,6 +328,122 @@ def coverage(R, inprov, cm, init):
         else:
             line += " No concentrated period of heavy hourly rain."
         out.append(line)
+    return out
+
+
+RAIN_TYPES = ["little or no rain", "scattered light rain", "widespread light rain", "scattered heavy rain", "widespread heavy rain"]
+
+
+def rain_type(R, inprov, init, mem, od=None):
+    """Hourly rain type over the province, member by member (2026-11-17).
+    Per member and hour: wet area = % of the province with >= 0.5 mm/h, heavy area = % with >= 5 mm/h.
+    Type: heavy area >= 20% widespread heavy; >= 3% scattered heavy; else wet area >= 40% widespread light;
+    >= 5% scattered light; else little or none.  Each hour gets the most common type across members and the
+    share of members giving it; consecutive hours with the same type are merged (one-hour blips are folded
+    into the hour before)."""
+    r = R[:, :, inprov]
+    wet = 100 * (r >= 0.5).mean(-1); hv = 100 * (r >= 5).mean(-1)                       # (nm, NH)
+    cls = np.where(hv >= 20, 4, np.where(hv >= 3, 3, np.where(wet >= 40, 2, np.where(wet >= 5, 1, 0))))
+    nm = cls.shape[0]
+    mode = np.array([np.bincount(cls[:, h], minlength=5).argmax() for h in range(cls.shape[1])])
+    share = np.array([100 * (cls[:, h] == mode[h]).mean() for h in range(cls.shape[1])])
+    names = [f"{d}-{m}" for d, m in mem]
+    loc = lambda h: init + dt.timedelta(hours=h + TZ_H)
+    out = ["HOURLY RAIN TYPE over the province (each member classified hour by hour: wet = 0.5 mm/h or more, "
+           "heavy = 5 mm/h or more; agreement = share of the members giving that type):"]
+    hourly = []
+    for k, (h0, h1) in enumerate(PERIODS[:3]):
+        m = mode[h0:h1]
+        runs, a = [], 0
+        for i in range(1, len(m) + 1):
+            if i == len(m) or m[i] != m[a]:
+                runs.append([a, i, int(m[a])]); a = i
+        while len(runs) > 1 and min(b - a for a, b, _ in runs) < 2:       # fold periods under 2 h into a neighbor
+            j = min(range(len(runs)), key=lambda r: runs[r][1] - runs[r][0])
+            nb = j - 1 if j > 0 else 1
+            lo, hi = min(runs[j][0], runs[nb][0]), max(runs[j][1], runs[nb][1])
+            keep = runs[nb][2]
+            runs[min(j, nb)] = [lo, hi, keep]; del runs[max(j, nb)]
+        parts = []
+        for a, b, t in runs:
+            hs = list(range(h0 + a, h0 + b))
+            mt = [int(np.bincount(cls[j, hs], minlength=5).argmax()) for j in range(nm)]   # each member's type
+            agree = round(100 * mt.count(t) / nm)
+            cnt = ", ".join(f"{mt.count(c)} {RAIN_TYPES[c].replace(' rain', '')}" for c in range(4, -1, -1) if mt.count(c))
+            w = round(float(np.median(wet[:, hs].mean(1)))); x = round(float(np.median(hv[:, hs].mean(1))), 1)
+            parts.append(f"{loc(h0 + a).strftime('%a %H:00')}-{loc(h0 + b).strftime('%H:00')} {RAIN_TYPES[t]} "
+                         f"(agreement {agree}%; members: {cnt}; typical wet area {w}%, heavy area {x}%)")
+        out.append(f"  day{k + 1}: " + "; ".join(parts))
+    for h in range(cls.shape[1]):
+        hourly.append({"t": loc(h).strftime("%Y-%m-%dT%H:00"), "type": int(mode[h]), "agree": int(round(share[h])),
+                       "wet50": round(float(np.median(wet[:, h])), 1), "heavy50": round(float(np.median(hv[:, h])), 1)})
+    if od is not None:
+        wjson(od / "raintype.json", {"types": RAIN_TYPES, "members": names, "hourly": hourly,
+                                      "per_member": cls.tolist(), "note": rain_type.__doc__})
+    return out
+
+
+def areal_totals(R, inprov, inbasin):
+    """Area-mean rain over the province and the Guayas basin, per member, then median / p90 (2026-11-17)."""
+    out = []
+    for name, m in (("PROVINCE of Guayas", inprov), ("GUAYAS RIVER BASIN", inbasin)):
+        if not m.any():
+            continue
+        parts = []
+        for k, (h0, h1) in enumerate(PERIODS[:3]):
+            v = R[:, h0:h1].sum(1)[:, m].mean(1)
+            parts.append(f"day{k + 1} median {round(float(q(v, 50)), 1)}mm p90 {round(float(q(v, 90)), 1)}mm")
+        v = R[:, PERIODS[0][0]:PERIODS[2][1]].sum(1)[:, m].mean(1)
+        out.append(f"{name} area-mean rain: " + "; ".join(parts)
+                   + f"; 3-day total median {round(float(q(v, 50)), 1)}mm p90 {round(float(q(v, 90)), 1)}mm")
+    return out
+
+
+def top_cantons(rows):
+    """Province-wide ranking of canton-mean rain per day, by median and by p90."""
+    out = []
+    for k in range(3):
+        bm = sorted(rows, key=lambda r: -r["per"][k][0])[:3]
+        bp = sorted(rows, key=lambda r: -r["per"][k][1])[:3]
+        out.append(f"TOP CANTONS day{k + 1}: highest median " + ", ".join(f"{r['name']} [{r['region']}] {r['per'][k][0]}mm" for r in bm)
+                   + "; highest p90 " + ", ".join(f"{r['name']} [{r['region']}] {r['per'][k][1]}mm" for r in bp))
+    return out
+
+
+def trend7(seats):
+    """Next 7 days from the global ensembles (newest 00/12Z ensemble-viewer cycle), averaged over the 25 canton
+    seats' ~28 km cells: the grand ensemble and each model, for the briefing's trend section."""
+    try:
+        man = json.loads((ENSVIEW / "manifest.json").read_text())
+        c = next(x for x in man["cycles"] if x["cycle"][8:10] in ("00", "12") and x.get("cities_summary"))
+        doc = json.loads((ENSVIEW / "data" / c["cycle"] / "streams" / c["cities_summary"]).read_text())
+    except Exception as e:
+        return [f"GLOBAL ENSEMBLES 7-DAY: not available ({e})"]
+    now = dt.datetime.utcnow()
+    keep = [i for i, d in enumerate(doc["days"]) if dt.datetime.strptime(d["end"], "%Y-%m-%dT%H:%MZ") > now][:7]
+    lab = lambda iso: (dt.datetime.strptime(iso, "%Y-%m-%dT%H:%MZ") + dt.timedelta(hours=TZ_H + 12)).strftime("%a %d %b")
+    nm = lambda pid, d: (seats.get(pid) or {}).get("name", d)
+    out = [f"GLOBAL ENSEMBLES 7-DAY (cycle {c['cycle']}; IFS ENS, AIFS ENS, GEFS, AIGEFS, ICON-EPS; 07:00-07:00 Ecuador days; "
+           "rain averaged over the 25 canton seats' ~28 km cells; past day 5 a trend, not an amount):"]
+    g = doc["models"].get("grand")
+    if g:
+        for i in keep:
+            p50 = [x[i] for x in (r for r in g["p50"]) if x[i] is not None]
+            p90 = [x[i] for x in (r for r in g["p90"]) if x[i] is not None]
+            if not p50:
+                continue
+            j = max(range(len(g["p50"])), key=lambda j: g["p50"][j][i] or -1)
+            out.append(f"  {lab(doc['days'][i]['start'])}: grand ensemble median {np.mean(p50):.0f}mm p90 {np.mean(p90):.0f}mm; "
+                       f"wettest seat {nm(doc['places'][j]['id'], doc['places'][j]['seat'])} median {g['p50'][j][i]:.0f}mm ({g['n'][i]} members)")
+    for k in ("ifs_ens", "aifs_ens", "gefs_p25", "aigefs_ens", "icon_eps"):
+        m = doc["models"].get(k)
+        if not m:
+            continue
+        vals = []
+        for i in keep:
+            v = [x[i] for x in m["p50"] if x[i] is not None]
+            vals.append(f"{np.mean(v):.0f}" if v else "-")
+        out.append(f"  {m['label']} median by day: " + " / ".join(vals) + "mm")
     return out
 
 
@@ -495,24 +674,51 @@ def rivers_cycle(rivers, init):
 
 # ---------------------------------------------------------------- briefing
 def env():
-    """LUMEN_URL (OpenAI-compatible base, e.g. https://.../v1), LUMEN_KEY, LUMEN_MODEL."""
+    """LUMEN_URL (OpenAI-compatible base, e.g. https://.../v1), LUMEN_KEY, LUMEN_MODEL; plus ANTHROPIC_API_KEY
+    from CLAUDE_SECRET when that file exists (the fallback)."""
     e = {}
-    for line in open(SECRET):
+    for f in (SECRET, CLAUDE_SECRET):
+      if not os.path.exists(f): continue
+      for line in open(f):
         line = line.strip()
         if line and not line.startswith("#") and "=" in line:
             k, v = line.split("=", 1); e[k.strip()] = v.strip().strip('"')
     return e
 
 
-def ask(cfg, system, user, timeout=420, tries=3):
+def ask(cfg, system, user, timeout=420, tries=2):
+    """Lumen first; if it fails (5xx, timeout, connection) and an Anthropic key is on file, Claude.  Once Lumen has
+    failed in a build, the rest of that build (the translation) goes straight to Claude."""
+    if cfg.get("_claude"):
+        return _claude(cfg, system, user)
     for i in range(tries):
         try:
             return _ask(cfg, system, user, timeout)
-        except urllib.error.HTTPError as e:
-            if e.code < 500 or i == tries - 1:
+        except Exception as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code < 500:
                 raise
-            log(f"Lumen HTTP {e.code}; retrying in {30 * (i + 1)} s")
-            time.sleep(30 * (i + 1))
+            if i < tries - 1:
+                log(f"Lumen failed ({e}); retrying in 30 s"); time.sleep(30); continue
+            if not cfg.get("ANTHROPIC_API_KEY"):
+                raise
+            log(f"Lumen failed ({e}); falling back to {CLAUDE_MODEL}")
+            cfg["_claude"] = True
+            return _claude(cfg, system, user)
+
+
+def _claude(cfg, system, user):
+    import anthropic
+    client = anthropic.Anthropic(api_key=cfg["ANTHROPIC_API_KEY"], timeout=600, max_retries=2)
+    kw = {"system": system} if system else {}
+    r = client.beta.messages.create(model=CLAUDE_MODEL, max_tokens=16000, output_config={"effort": "high"},
+                                    betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                                    messages=[{"role": "user", "content": user}], **kw)
+    if r.stop_reason == "refusal":
+        raise RuntimeError(f"Claude declined ({getattr(r.stop_details, 'category', None)})")
+    if r.stop_reason == "max_tokens":
+        raise RuntimeError("Claude hit max_tokens")
+    log(f"  {r.model}: {r.usage.input_tokens} in / {r.usage.output_tokens} out tokens")
+    return clean("".join(b.text for b in r.content if b.type == "text"))
 
 
 def _ask(cfg, system, user, timeout=420):
@@ -522,11 +728,14 @@ def _ask(cfg, system, user, timeout=420):
                                  headers={"Content-Type": "application/json",
                                           "Authorization": "Bearer " + cfg["LUMEN_KEY"]})
     msg = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
-    t = msg["choices"][0]["message"]["content"] or ""
+    return clean(msg["choices"][0]["message"]["content"] or "")
+
+
+def clean(t):
     t = re.sub(r"<think>.*?</think>", "", t, flags=re.S)
     t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)
     t = re.sub(r"^\s*#+\s*", "", t, flags=re.M)
-    t = re.sub(r"^\s*[-*]\s+", "", t, flags=re.M)
+    t = re.sub(r"^\s*[-*\u2022]\s+", "- ", t, flags=re.M)        # bullets kept, normalized to "- "
     t = re.sub(r"^\s*\|.*$", "", t, flags=re.M)
     return re.sub(r"\n{3,}", "\n\n", t.replace("\u2011", "-")).strip()
 
@@ -538,7 +747,7 @@ def check(text, table, spanish=False):
     allowed = set()
     for m in NUM.finditer(table):
         v = float(m.group()); allowed |= {m.group(), str(int(round(v))), f"{v:.1f}"}
-    allowed |= {"1", "2", "3", "10", "24", "25", "50", "72", "100", "2026"}
+    allowed |= {"1", "2", "3", "4", "5", "7", "10", "24", "25", "50", "72", "100", "2026"}
     bad = sorted({n for n in NUM.findall(text) if n not in allowed})
     probs = []
     if len(text) < 200: probs.append(f"too short ({len(text)})")
@@ -554,15 +763,17 @@ SYS = ("You write very short forecast briefings for emergency managers of the Pr
        "'chance' is the share of the ensemble members, i.e. a likelihood. "
        "Describe the province by region (north, center, west, east (Andean foothills), southwest, south), "
        "naming at most one or two cantons per region and only where it matters. "
-       "River flows come from GEOGLOWS, a global hydrological model that is biased high in this basin: describe them "
-       "by return period and percentile of all days in the record, never in cubic meters per second. "
-       "Spell canton names exactly as given. Plain prose only: no markdown, lists, tables or headings. No disclaimer.")
+       "River lines come from the WRF-RRI Hydro model driven by this ensemble (each reach compared with its own past "
+       "30 days) or, only when WRF-RRI Hydro is missing, from GEOGLOWS, a global model biased high in this basin (describe it by return "
+       "period and percentile of all days in the record). Never give river flow in cubic meters per second. "
+       "Spell canton names exactly as given. Format: the section heading asked for, on its own line, "
+       "followed by short bullet lines starting with '- '. No other markdown, no tables, no bold. No disclaimer.")
 
 
 def briefing(init, nm, table, must=(), lag=None):
     cfg = env()
     loc = lambda h: (init + dt.timedelta(hours=h + TZ_H)).strftime("%a %d %b %H:%M")
-    head = (f"WRF 3 km ensemble ({nm} members) initialized {init:%Y-%m-%d %H}Z. Local time is UTC-5. "
+    head = (f"WRF/MPAS 3 km ensemble ({nm} members) initialized {init:%Y-%m-%d %H}Z. Local time is UTC-5. "
             + ", ".join(f"Day {k + 1} = {loc(a)} to {loc(b)} local ({b - a} h)" for k, (a, b) in enumerate(PERIODS[:3]))
             + (". Day 3 is shorter than 24 h because the forecast ends; say so if you mention Day 3 totals."
                if PERIODS[2][1] - PERIODS[2][0] < 24 else "."))
@@ -570,19 +781,52 @@ def briefing(init, nm, table, must=(), lag=None):
         lc, t = lag
         head += (f" This is an updated forecast: the ensemble now includes an 11th, time-lagged member, the GFS-driven WRF run "
                  f"initialized at {lc[8:10]}Z, which finished at {t:%H:%M} UTC ({t + dt.timedelta(hours=TZ_H):%H:%M} Ecuador time). "
-                 "Begin paragraph 1 with one short sentence saying the forecast was updated with this time-lagged WRF run, "
+                 "Begin the first bullet with one short sentence saying the forecast was updated with this time-lagged WRF run, "
                  "giving its finish time in Ecuador time.")
-    usr = (f"{head}\n\n{table}\n\n"
-           "Write exactly two paragraphs, 180 words in total at most. Do not discuss past forecasts, verification "
-           "or observed rain.\n"
-           "Paragraph 1 (rain, 4 to 5 sentences): which regions are wettest on which day; give the median and p90 "
-           "for the one or two wettest cantons; say where 50 mm or 100 mm is a real possibility (chance of 30% or more); "
-           "name a region as dry only where the data marks it DRY for that day. Say whether the heavy rain is "
-           "widespread, scattered or isolated (use the Heavy rain extent label), where it is concentrated, and when "
-           "the heaviest hours are, in local time.\n"
-           "Paragraph 2 (rivers, 1 to 2 sentences): whether any river reaches a 2-year or higher return period, and how "
-           "the Guayas River at Guayaquil compares with its record.\n")
-    table = head + "\n" + table
+    # One model call per section, each given only its own data (2026-11-18: Lumen started cutting off single
+    # requests at ~370 s, and the one-call briefing reasoned for longer than that).
+    # Section 2 is two calls (2a timing, 2b heavy-rain extent) whose bullets are merged: as one call it ran into the
+    # Lumen cutoff on 3 of 4 first attempts (2026-11-18).
+    blocks = {1: [], "2a": [], "2b": [], 3: [], 4: []}; cur = None
+    for ln in table.splitlines():
+        if not ln.strip(): continue
+        if ln.startswith(("PROVINCE of", "GUAYAS RIVER BASIN")): cur = 1
+        elif ln.startswith("Heavy rain extent"): cur = "2b"
+        elif ln.startswith("HOURLY RAIN TYPE"): cur = "2a"
+        elif ln.startswith(("TOP CANTONS", "REGIONS (", "Region ")): cur = 3
+        elif ln.startswith("GLOBAL ENSEMBLES"): cur = 4
+        elif not ln[0].isspace(): cur = None           # the full canton list and anything else: not sent
+        if cur: blocks[cur].append(ln)
+    base = head.split(" This is an updated forecast")[0]
+    HEADS = {1: "1) Overall rain, next 3 days", 2: "2) Coverage and timing", 3: "3) Where rain is heaviest", 4: "4) 7-day trend"}
+    TASK = {
+        1: "Rain over the Guayas River basin and over the province of Guayas on Day 1, Day 2 and Day 3, from the BASIN "
+           "and PROVINCE lines (median and p90); say which day is wettest.",
+        "2a": "From the HOURLY RAIN TYPE lines, give each day's sequence in local time using only these types: widespread "
+              "heavy rain, scattered heavy rain, widespread light rain, scattered light rain, little or no rain; say how "
+              "well the members agree (agreement % and the member counts).",
+        "2b": "From the Heavy rain extent lines, say which regions the heavy rain covers on each day and how widespread "
+              "it is.",
+        3: "The cantons with the highest median and the highest p90 (TOP CANTONS), and where 50 mm or 100 mm is a real "
+           "possibility (chance of 30% or more). Name a region as dry only where the data marks it DRY. Every region "
+           "marked MUST MENTION must be named.",
+        4: "From the GLOBAL ENSEMBLES 7-DAY lines, whether the coming week turns wetter or drier, which days look "
+           "wettest, and whether the models agree. Beyond day 5 describe a trend, not an amount."}
+    CALLS = (1, "2a", "2b", 3, 4)
+    HD = lambda k: HEADS[2] if k in ("2a", "2b") else HEADS[k]
+    data = {k: (head if k == 1 else base) + "\n\n" + "\n".join(blocks[k]) for k in CALLS}
+    prompt = lambda k: (f"{data[k]}\n\nWrite ONE section of a four-section briefing: the heading line '{HD(k)}' "
+                        + ("followed by 1 to 2 bullet lines starting with '- '. At most 40 words. " if k in ("2a", "2b")
+                           else "followed by 1 to 3 bullet lines starting with '- '. At most 60 words. ")
+                        + f"{TASK[k]} Do not discuss past forecasts, verification or observed rain.\n")
+    if os.environ.get("TABLERO_DUMP_PROMPT"):         # debugging: the exact prompts sent
+        Path(os.environ["TABLERO_DUMP_PROMPT"]).write_text(SYS + "".join(f"\n\n===== section {k}\n\n" + prompt(k) for k in CALLS))
+        if os.environ.get("TABLERO_DUMP_ONLY"):
+            raise RuntimeError("prompt dumped, model call skipped (TABLERO_DUMP_ONLY)")
+    log("summary: prompts " + " / ".join(str(len(SYS) + len(prompt(k))) for k in CALLS) + " chars")
+    ords = lambda t: re.sub(r"\b(\d+)(st|nd|rd|th)\b", lambda m: m[1] + ("th" if 10 <= int(m[1]) % 100 <= 20 else
+                            {1: "st", 2: "nd", 3: "rd"}.get(int(m[1]) % 10, "th")), t)       # "72th" -> "72nd"
+
     words = {"north": "north", "center": "cent", "west": "west", "east (Andean foothills)": "east",
              "southwest": "southwest", "south": "south"}
 
@@ -595,27 +839,168 @@ def briefing(init, nm, table, must=(), lag=None):
             if not hit: out.append(f"{rg} day{k + 1}")
         return out
 
-    for attempt in range(2):
-        en = re.sub(r"\b(\d+)(st|nd|rd|th)\b", lambda m: m[1] + ("th" if 10 <= int(m[1]) % 100 <= 20 else
-                    {1: "st", 2: "nd", 3: "rd"}.get(int(m[1]) % 10, "th")), ask(cfg, SYS, usr))     # "72th" -> "72nd"
-        miss = missing(en)
-        if not miss: break
-        usr += f"\nYour previous draft left out: {', '.join(miss)}. Include them.\n"
-    if miss:
-        raise RuntimeError("briefing omits MUST MENTION regions: " + ", ".join(miss))
-    bad = check(en, table)
-    if bad:
-        raise RuntimeError("English briefing failed validation: " + "; ".join(bad))
+    def section(k):
+        usr = prompt(k)
+        for attempt in range(2):
+            t0 = time.time()
+            out = ords(ask(cfg, SYS, usr))
+            bul = [ln for ln in out.splitlines() if ln.startswith("- ")]
+            txt = HD(k) + "\n" + "\n".join(bul)
+            probs = ([] if bul else ["no bullet lines"]) + check(txt, data[k])
+            if k in ("2a", "2b") and len(txt) >= 100:          # half-sections are legitimately under 200 chars
+                probs = [p for p in probs if not p.startswith("too short")]
+            if k == 3:
+                probs += [f"left out MUST MENTION {m}" for m in missing(txt)]
+            log(f"  section {k}: {time.time() - t0:.0f} s" + (f", problems: {'; '.join(probs)}" if probs else ""))
+            if not probs: return txt
+            usr = prompt(k) + f"\nYour previous draft had these problems: {'; '.join(probs)}. Fix them.\n"
+        raise RuntimeError(f"section {k} failed validation: " + "; ".join(probs))
+
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(len(CALLS)) as ex:
+        got = dict(zip(CALLS, ex.map(section, CALLS)))
+    got[2] = got.pop("2a") + "\n" + got.pop("2b").split("\n", 1)[1]      # one heading, timing then extent bullets
+    en = "\n".join(got[k] for k in HEADS)
+    table = head + "\n" + table
     es = ask(cfg, "", "TAREA: traducir. No respondas nada mas que la traduccion.\n"
-             "No uses markdown, ni tablas, ni titulos, ni vinetas.\nEscribe prosa corrida en espanol latinoamericano.\n"
+             "Escribe en espanol latinoamericano. Conserva el formato exacto: cada titulo numerado en su propia linea y "
+             "cada vineta en su propia linea empezando con '- '. Sin otro markdown, sin tablas, sin negritas.\n"
              "Conserva cada numero, unidad y nombre de canton exactamente igual.\n\nTEXTO A TRADUCIR:\n" + en)
     bad = check(es, table, spanish=True)
     if sorted(NUM.findall(en)) != sorted(NUM.findall(es)):
         bad.append("Spanish and English carry different numbers")
     if bad:
         raise RuntimeError("Spanish briefing failed validation: " + "; ".join(bad))
-    split = lambda t: [p.strip() for p in t.split("\n\n") if p.strip()]
-    return {"en": split(en), "es": split(es)}
+    def split(t):        # one string per section: "heading\n- bullet\n- bullet"
+        secs = []
+        for ln in (x.strip() for x in t.splitlines()):
+            if not ln:
+                continue
+            if ln.startswith("- ") and secs:
+                secs[-1] += "\n" + ln
+            else:
+                secs.append(ln)
+        return secs
+    en_s, es_s = split(en), split(es)
+    if len(en_s) != 4 or len(es_s) != 4 or any("\n- " not in x for x in en_s + es_s):
+        raise RuntimeError(f"briefing layout: expected 4 sections with bullets, got {len(en_s)} / {len(es_s)}")
+    return {"en": en_s, "es": es_s, "format": "sections"}
+
+
+# ---------------------------------------------------------------- RRI (Modelo hidrológico WRF)
+RRI_OUT = Path("/data/elnino-ec/a/snesbitt/tablero_guayas/rri")
+
+
+def rri_cycle(c):
+    """Build (or reuse) the tablero RRI rivers file for WRF cycle c and return it; None when RRI is unavailable.
+    Never fatal: the briefing then falls back to the GEOGLOWS lines."""
+    try:
+        os.environ.setdefault("TABLERO_RRI_OUT", str(RRI_OUT))
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import rri_rivers
+        rri_rivers.build(c)
+        p = Path(os.environ["TABLERO_RRI_OUT"]) / f"{c}.json"
+        if not p.exists():
+            return None
+        b = p.read_bytes()
+        d = json.loads(gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b)
+        return d if d.get("reaches") else None
+    except Exception as e:
+        log(f"rri rivers for the briefing failed: {type(e).__name__}: {e}")
+        return None
+
+
+def rri_lines(d):
+    """Table lines for the briefing from the RRI rivers file: per day, how many reaches go above their 30-day p90 / max."""
+    R = d["reaches"]; L = []
+    run = d["rri_cycle"]; fb = d.get("fallback")
+    src = (f"WRF-RRI Hydro run {run[6:8]}/{run[4:6]} {run[8:]}Z" + (", the newest complete run" if fb else "")
+           + f", {d['n']} of {d['expected']} members")
+    for k in range(3):
+        v = [r["per"][k] for r in R if r["per"][k][0] is not None]
+        if not v:
+            L.append(f"Rivers day{k + 1}: beyond the end of the WRF-RRI Hydro forecast; say nothing about rivers for this day")
+            continue
+        tid = sum(1 for x in v if x[1] == 2); cmp_ = len(v) - tid
+        L.append(f"Rivers day{k + 1} (WRF-RRI Hydro model, {src}): {cmp_} river reaches compared with their own past 30 days; "
+                 f"{sum(1 for x in v if x[1] == 1)} above their highest flow of the past 30 days; "
+                 f"{sum(1 for x in v if x[1] == 3)} more above their usual high (30-day 90th percentile); "
+                 f"{tid} tidal estuary reaches not compared")
+        src = "same run"
+    cap = next((p for p in d.get("points", []) if p["id"] == "LaCapilla"), None)
+    rp = (cap or {}).get("rp")
+    if cap and rp and rp.get("T_med") is not None:
+        T = rp["T_med"]
+        L.append("Daule River at La Capilla: " + ("the most likely forecast peak stays below the 2-year flood of the gauge record"
+                                                   if T < 2 else f"the most likely forecast peak reaches about the {T:g}-year flood of the gauge record")
+                 + f" ({rp['years']} years of record)")
+    return L
+
+
+# ---------------------------------------------------------------- WRF-Hydro rivers for the briefing (opt-in)
+# TEST site since 2026-11-28 (Steve approved): the river lines come from WRF-Hydro (wrfhydro/ops/products.py cycle JSON) when
+# TABLERO_RIVERS=wrfh; RRI stays the fallback when that file is missing.  Unset / "rri" (production default): unchanged.
+WRFH_STORE = Path(os.environ.get("TABLERO_WRFH_STORE", "/data/elnino-ec/a/snesbitt/tablero_guayas_test/wrfh"))
+
+
+def rivers_source():
+    return os.environ.get("TABLERO_RIVERS", "rri").strip().lower()
+
+
+def wrfh_cycle(c):
+    """The WRF-Hydro product JSON for WRF cycle c, or None (missing, unreadable or without reaches)."""
+    try:
+        b = (WRFH_STORE / f"{c}.json").read_bytes()
+        d = json.loads(gzip.decompress(b) if b[:2] == b"\x1f\x8b" else b)
+        return d if d.get("reaches") and d.get("n") else None
+    except Exception:
+        return None
+
+
+def wrfh_lines(d):
+    """Table lines for the briefing from the WRF-Hydro cycle JSON, in the rri_lines() format: per day, how many reaches go
+    above their 30-day p90 / max.  Tidal reaches (RRI's "Tramo con marea" class mapped onto WRF-Hydro, `tidal` / status 2,
+    since 2026-11-28; older files: `est`) and reaches without a 30-day reference (status -1, e.g. the reservoir) are not
+    counted."""
+    R = d["reaches"]; L = []
+    c = d["cycle"]
+    src = f"WRF-Hydro run {c[6:8]}/{c[4:6]} {c[8:]}Z, {d['n']} of {d['expected']} members"
+    for k in range(3):
+        v = [(r["per"][k], int(r.get("tidal", r.get("est", 0)) or r["per"][k][1] == 2)) for r in R
+             if len(r["per"]) > k and r["per"][k][0] is not None]
+        if not v:
+            L.append(f"Rivers day{k + 1}: beyond the end of the WRF-Hydro forecast; say nothing about rivers for this day")
+            continue
+        est = sum(1 for x, e in v if e)
+        cmp_ = [x for x, e in v if not e and x[1] in (0, 1, 3)]
+        L.append(f"Rivers day{k + 1} (WRF-Hydro model, {src}): {len(cmp_)} river reaches compared with their own past 30 days; "
+                 f"{sum(1 for x in cmp_ if x[1] == 1)} above their highest flow of the past 30 days; "
+                 f"{sum(1 for x in cmp_ if x[1] == 3)} more above their usual high (30-day 90th percentile); "
+                 f"{est} tidal estuary reaches not compared (WRF-Hydro has no tide; the tidal reaches are as in WRF-RRI Hydro)")
+        src = "same run"
+    cap = next((p for p in d.get("points", []) if p["id"] == "LaCapilla"), None)
+    rp = (cap or {}).get("rp")
+    if cap and rp and rp.get("T_med") is not None:
+        T = rp["T_med"]
+        L.append("Daule River at La Capilla: " + ("the most likely forecast peak stays below the 2-year flood of the gauge record"
+                                                   if T < 2 else f"the most likely forecast peak reaches about the {T:g}-year flood of the gauge record")
+                 + f" ({rp['years']} years of record)")
+    return L
+
+
+RIVER_PREFIXES = ("Rivers day", "Guayas River at Guayaquil", "Daule River at La Capilla")
+
+
+def wrfh_table(c, table):
+    """table with its river lines replaced by WRF-Hydro's when TABLERO_RIVERS=wrfh and the WRF-Hydro cycle exists, else None."""
+    if rivers_source() != "wrfh":
+        return None
+    d = wrfh_cycle(c)
+    if not d:
+        log(f"rivers in the briefing: TABLERO_RIVERS=wrfh but no WRF-Hydro file for {c}; RRI kept")
+        return None
+    tl = [ln for ln in table.splitlines() if not ln.startswith(RIVER_PREFIXES)]
+    return "\n".join(tl + wrfh_lines(d))
 
 
 def text_summary(meta, rv, rivers, s10=None, seats=None):
@@ -636,12 +1021,12 @@ def text_summary(meta, rv, rivers, s10=None, seats=None):
           "purposes, with attribution. Legal notice and full terms: https://elnino-ec.climas.illinois.edu/tablero-guayas/aviso-legal.html#license",
           "Cite: Guayas Dashboard / Tablero de Guayas, Department of Climate, Meteorology & Atmospheric Sciences,",
           "University of Illinois Urbana-Champaign, https://elnino-ec.climas.illinois.edu/tablero-guayas/",
-          "Third-party data, under their own terms: WRF driven by NCEP GFS and AIGFS (NOAA, public domain), ECMWF IFS and",
+          "Third-party data, under their own terms: WRF and MPAS driven by NCEP GFS and AIGFS (NOAA, public domain), ECMWF IFS and",
           "AIFS (ECMWF Open Data, CC BY 4.0) and DWD ICON (ICON (c) Deutscher Wetterdienst, CC BY 4.0); global ensembles IFS ENS,",
           "AIFS ENS (ECMWF, CC BY 4.0), GEFS, AIGEFS (NOAA, public domain), ICON-EPS ((c) Deutscher Wetterdienst, CC BY 4.0);",
           "rivers from GEOGLOWS (ECMWF and Brigham Young University); boundaries from GADM.", "",
           f"Forecast cycle: {meta['cycle']} (initialized {meta['init']}); generated {meta['generated']}",
-          f"Model: WRF 3 km ensemble, {len(meta['members'])} members ({', '.join(meta['members'])})",
+          f"Model: WRF/MPAS 3 km ensemble, {len(meta['members'])} members ({', '.join(meta['members'])})",
           "Times are Ecuador local time (UTC-5). Accumulation days start at 17:00 local (12Z run) or 05:00 local (00Z run):"]
     for k, p in enumerate(P):
         L.append(f"  {lab[k]}: {p['start_local'].replace('T', ' ')} to {p['end_local'].replace('T', ' ')} local")
@@ -653,7 +1038,8 @@ def text_summary(meta, rv, rivers, s10=None, seats=None):
         L.append("Not available for this cycle.")
     L += ["", "== CANTON RAINFALL ==",
           "Canton-mean rain in mm. median = 50th percentile across ensemble members, p90 = 90th percentile.",
-          "P>=25/50/100 = percent of members whose canton-mean rain reaches 25, 50, 100 mm (10 members: steps of 10%).",
+          f"P>=25/50/100 = percent of members whose canton-mean rain reaches 25, 50, 100 mm "
+          f"({len(meta['members'])} members: steps of {'' if 100 % len(meta['members']) == 0 else '~'}{100 / len(meta['members']):.0f}%).",
           "Each table is sorted by that period's p90. Alert colors on the page: >=25 mm yellow, >=50 mm orange, >=100 mm red.", ""]
     for k in range(len(P)):
         L.append(f"-- {lab[k]} ({P[k]['start_local'].replace('T', ' ')} to {P[k]['end_local'].replace('T', ' ')}) --")
@@ -720,8 +1106,8 @@ def ensemble_text(s10, seats):
 
     # UIUC WRF ensemble at the seats
     if s10 and s10.get("days"):
-        L += ["== UIUC WRF ENSEMBLE AT THE CANTON SEATS (07:00-07:00 Ecuador days) ==",
-              f"Daily rain (mm) at each seat's nearest 3 km cell (spot value), across the {len(s10['members'])} WRF members: p10 / median / p90.",
+        L += ["== UIUC WRF/MPAS ENSEMBLE AT THE CANTON SEATS (07:00-07:00 Ecuador days) ==",
+              f"Daily rain (mm) at each seat's nearest 3 km cell (spot value), across the {len(s10['members'])} ensemble members (WRF and MPAS): p10 / median / p90.",
               "These are point values for the town, unlike the canton means above. The 10-day chart on the page instead",
               "averages WRF over the global ensembles' ~28 km cell, so the two sources are compared on the same area.", "",
               f"{'seat':{NW}s}" + "".join(f"{lab(d['start']):>20s}" for d in s10["days"])]
@@ -743,7 +1129,7 @@ def ensemble_text(s10, seats):
           f"Ensemble viewer cycle {c['cycle']}: IFS ENS and AIFS ENS (ECMWF), GEFS and AIGEFS (NOAA), ICON-EPS (DWD).",
           "Daily rain (mm) in the ~28 km cell containing each canton seat (not a station): median / p90 across members.",
           "Grand ensemble = all models pooled; members per day are listed because ICON-EPS ends at day 7 and GEFS at day 10.",
-          "Past day 5 read these as a trend (wetter or drier), not an exact amount. For days 1-3 the WRF ensemble is the better guide.",
+          "Past day 5 read these as a trend (wetter or drier), not an exact amount. For days 1-3 the WRF/MPAS ensemble is the better guide.",
           "Credits: ECMWF Open Data, CC BY 4.0; ICON-EPS (c) Deutscher Wetterdienst, CC BY 4.0; NOAA Open Data, public domain.", ""]
     order = ["grand", "ifs_ens", "aifs_ens", "gefs_p25", "aigefs_ens", "icon_eps"]
     for k in [x for x in order if x in doc["models"]]:
@@ -929,6 +1315,7 @@ def main():
         lines.append(seats[cn]["name"] + f" [{REGION_OF.get(cn)}]: " + "; ".join(
             f"day{i + 1} median {p[0]}mm p90 {p[1]}mm chance>=50mm {p[3]}% chance>=100mm {p[4]}%"
             for i, p in enumerate(per[:3])))
+    rows_unsorted = list(rows)
     rows.sort(key=lambda r: -r["per"][3][1])
     # canton-mean hourly series (rain, accumulated rain, max wind), percentiles across members
     cser = {}
@@ -953,8 +1340,12 @@ def main():
             parts.append(f"day{k + 1} {dry}; highest median {w['name']} {w['per'][k][0]}mm; highest p90 {h['name']} {h['per'][k][1]}mm; "
                          f"highest chance>=50mm {max(r['per'][k][3] for r in rr)}% chance>=100mm {max(r['per'][k][4] for r in rr)}%")
         reg.append(f"Region {rg}: " + "; ".join(parts))
-    lines = (["REGIONS (cantons in brackets below):"] + reg + [""] + coverage(R, inprov, cm, init) + [""]
-             + ["CANTONS:"] + lines)
+    lines = [ln for ln, r in zip(lines, [x for x in rows_unsorted]) if max(p[0] for p in r["per"][:3]) >= 10
+             or max(p[3] for p in r["per"][:3]) >= 20] or lines[:5]
+    lines = (areal_totals(R, inprov, inbasin) + [""] + top_cantons(rows) + [""]
+             + ["REGIONS (cantons in brackets below):"] + reg + [""] + coverage(R, inprov, cm, init) + [""]
+             + rain_type(R, inprov, init, mem, od) + [""]
+             + trend7(seats) + [""] + ["CANTONS (only those with a median of 10mm or more, or a 20% chance of 50mm, on some day):"] + lines)
     # Yesterday's verification and run-to-run change were dropped from the briefing (2026-11-01, at the
     # PI's request): vs_observed() and vs_yesterday() are kept for reference but no longer fed to the model.
 
@@ -978,7 +1369,7 @@ def main():
                 f"day{k + 1} at the {round(out['per'][k][1])}th percentile of all days in its record, {rpt(out['per'][k][2])}" for k in range(3)))
 
     table = "\n".join(lines)
-    summary = None
+    summary = None; summary_args = None
     old_meta = od / "meta.json"
     if a.keep_summary and old_meta.exists() and json.loads(old_meta.read_text()).get("summary"):
         summary = json.loads(old_meta.read_text())["summary"]
@@ -989,7 +1380,7 @@ def main():
             if LAG in mem:
                 t = dt.datetime.utcfromtimestamp(os.path.getmtime(files(c, *LAG)[NH - LAG_H]))
                 lag = (lag_cycle(c), t)
-            summary = briefing(init, nm, table, must, lag)
+            summary_args = (init, nm, table, must, lag)       # written once meta exists (briefing v2 reads meta)
         except Exception as e:                      # the page shows "summary unavailable"
             log(f"summary failed: {e}")
 
@@ -1004,6 +1395,11 @@ def main():
     loc = lambda h: (init + dt.timedelta(hours=h + TZ_H)).strftime("%Y-%m-%dT%H:%M")
     meta = {"cycle": c, "init": init.strftime("%Y-%m-%dT%H:%MZ"), "generated": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"),
             "members": [f"{d}-{m}" for d, m in mem], "lag": lag_cycle(c) if LAG in mem else None, "tz_h": TZ_H, "nh": NH,
+            # staged publishing (2026112200+): the first build has no IFS-driven WRF members yet
+            "preliminary": str(c) >= MPAS_SWITCH and any(d == "ifs" and not complete(c, d, m) for d, m in core(c)),
+            # when the last member (the 6 h later GFS control) is normally in: 11:36Z / 23:40Z measured, so init + 11 h 45
+            "final_eta": (init + dt.timedelta(hours=11, minutes=45)).strftime("%Y-%m-%dT%H:%MZ"),
+            "pending": [f"{d}-{m}" for d, m in core(c) + ai(c) + lags(c) if (d, m) not in mem],
             "periods": [{"h0": h0, "h1": h1, "hours": h1 - h0, "start_local": loc(h0), "end_local": loc(h1)} for h0, h1 in PERIODS],
             "grid": {"ny": ny, "nx": nx, "blk": BLK, "lat0": float(la[0, 0]), "lat1": float(la[-1, 0]),
                      "lon0": float(lo[0, 0]), "lon1": float(lo[0, -1]),
@@ -1014,7 +1410,48 @@ def main():
             "series": ["r10", "r50", "r90", "a10", "a50", "a90", "w10", "w50", "w90"],
             "cantons": rows, "rivers": rv["cycle"] if rv else None, "wrfloop": wloop,
             "summary": summary, "table": table}
+    # RRI rivers (primary since 2026-11-26) replace the GEOGLOWS lines the briefing sees; GEOGLOWS stays when RRI is missing.
+    # rri_rivers reads this cycle's meta.json (init, periods), so write a provisional one that keeps any earlier summary.
+    try:
+        prov_meta = dict(meta)
+        if prov_meta["summary"] is None and old_meta.exists():
+            prov_meta["summary"] = json.loads(old_meta.read_text()).get("summary")
+        wjson(od / "meta.json", prov_meta)
+        wt = wrfh_table(c, table)                  # opt-in (TABLERO_RIVERS=wrfh); None in production
+        rri = None if wt else rri_cycle(c)
+        if wt:
+            meta["table"] = table = wt
+            if summary_args:
+                summary_args = summary_args[:2] + (table,) + summary_args[3:]
+            log(f"rivers in the briefing: WRF-Hydro {c}")
+        if rri:
+            tl = [ln for ln in table.splitlines() if not ln.startswith(("Rivers day", "Guayas River at Guayaquil"))]
+            meta["table"] = table = "\n".join(tl + rri_lines(rri))
+            if summary_args:
+                summary_args = summary_args[:2] + (table,) + summary_args[3:]
+            log(f"rivers in the briefing: RRI {rri['rri_cycle']}")
+    except Exception as e:
+        log(f"rri lines skipped: {type(e).__name__}: {e}")
+    if summary_args:
+        # Briefing v2 (2026-11-22): one sentence for the public + one bullet for emergency managers per section,
+        # weekdays and clock times, whole mm (scripts/briefing2.py).  The older briefing() is the fallback.
+        try:
+            import briefing2
+            d = briefing2.run(c, meta=meta, cser=cser, write=False)
+            meta["summary"] = {"en": d["en"], "es": d["es"], "format": "sections", "v": 2}
+        except Exception as e:
+            log(f"briefing v2 failed ({e}); falling back to the v1 briefing")
+            try:
+                meta["summary"] = briefing(*summary_args)
+            except Exception as e2:
+                log(f"summary failed: {e2}")
     wjson(od / "meta.json", meta)
+    if os.environ.get("TABLERO_RRI") == "1":     # RRI rivers product (scripts/rri_rivers.py); off unless asked, never fatal
+        try:
+            import rri_rivers
+            rri_rivers.build(c, force=True)
+        except Exception as e:
+            log(f"rri rivers failed: {type(e).__name__}: {e}")
     txt = text_summary(meta, rv, rivers, s10, seats)
     newest = all(p.name <= c for p in (DATA / "data").iterdir() if p.name.isdigit())
     for pth in [od / "summary.txt"] + ([DATA / "data" / "summary.txt"] if newest else []):
@@ -1025,9 +1462,8 @@ def main():
     cycles = sorted([p.name for p in (DATA / "data").iterdir() if p.name.isdigit() and (p / ".complete").exists()], reverse=True)
     wjson(DATA / "data/latest.json", {"cycle": c if c >= cycles[0] else cycles[0], "cycles": cycles[:KEEP]})
     for old in cycles[KEEP:]:
-        for f in (DATA / "data" / old).iterdir(): f.unlink()
-        (DATA / "data" / old).rmdir()
-    log(f"{c}: done ({nm} members, summary {'ok' if summary else 'missing'})")
+        shutil.rmtree(DATA / "data" / old)   # holds a wrf/ loop folder since late Oct
+    log(f"{c}: done ({nm} members, summary {'ok' if meta.get('summary') else 'missing'})")
     return 0
 
 

@@ -1,6 +1,31 @@
 web/config.js
+web-test/config.js
 __pycache__/
+*.pyc
 *.bak*
+
+# Hand-made backups and rollback copies.
+*.pre-*
+*.prodfix-pending-*
+*.orig
+*~
+*.tmp*
 
 # Runtime artifacts.
 logs/
+node_modules/
+data/
+output/
+*.bin.gz
+post.json
+
+# Secrets and access control.
+.env
+*.key
+*secret*
+*token*
+.htpasswd
+.htaccess
+
+# Per-cycle report outputs.
+tools/report_figs/fig14_*
