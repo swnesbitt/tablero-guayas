@@ -73,6 +73,20 @@ the keeling checkout as the source of truth, and do not "fix" this yourself. Ask
 | **Promoter** (Steve, or whoever he names in writing on the issue) | Copy `web-test/` → `web/`, edit production scripts, run `deploy.sh`, merge PRs | — |
 | **Collaborator** (and their Claude Code) | Branches, PRs, `web-test/`, `deploy_test.sh`, dry runs, test-store builds | Run `deploy.sh`, edit `web/` or production scripts in place, merge to `main` |
 
+### First-time setup of a clone
+
+The map key is not in the repo. `web/config.js` and `web-test/config.js` hold the CARTO basemap key and are
+gitignored, so a fresh clone shows no basemap until you create them:
+
+```bash
+cp web/config.example.js web/config.js
+cp web/config.example.js web-test/config.js
+# then put the CARTO key in both files; ask Steve for it (never paste it into an issue, PR or chat log)
+```
+
+The CARTO key is restricted by referrer to the elnino-ec domain, so a local copy only shows tiles when served
+from those hostnames. Building and checking data works without it.
+
 ## 4. Change workflow
 
 1. **Issue.** Open an issue with the "Change" or "Bug" template, or comment on an existing one to claim it.
@@ -110,7 +124,7 @@ the keeling checkout as the source of truth, and do not "fix" this yourself. Ask
 | Operational notice | Optional `$DATA/data/notice.json` (added 2026-12-01): `{"until": ISO-UTC, "es", "en", "link", "link_es", "link_en"}`. `app.js` shows it as a banner under the header until `until`, and a missing or expired file shows nothing. It goes live at the next `deploy.sh` (data rsync). Delete it when done. Promoter writes it. |
 | Cache-busting | `deploy.sh` and `deploy_test.sh` rewrite `?v=` on `app/obs/png/i18n/help/copyright/partners/ens10.js` and `illinois.css`. A **new** JS file must be added to that sed, or phones keep stale copies. |
 | License | CC BY-NC 4.0 and the legal notice live in `summary.txt` and `aviso-legal.html`. Do not drop them. |
-| Secrets | Never print, paste or commit them. They live in `~/.secrets/lumen.env` (Lumen LLM URL, key, model), `~/.secrets/anthropic.env` (Anthropic fallback, currently empty) and `web/config.js` (CARTO key, gitignored; the template is `config.example.js`). Name the file, never the value. |
+| Secrets | Never print, paste or commit them. They live in `~/.secrets/lumen.env` (Lumen LLM URL, key, model), `~/.secrets/anthropic.env` (Anthropic fallback, currently empty) and `web/config.js` and `web-test/config.js` (CARTO key, gitignored; the template is `web/config.example.js`; see "First-time setup" in §3). Name the file, never the value. |
 | Private observations | CELEC and INAMHI station data (ec-gauges ledger private sources, `/verif/stations/`) never go into this repo, an issue, a PR or a screenshot. |
 | Argentina is off-limits | Do not touch `wrf_realtime4`, `wxvec-ar`, or anything in the Argentina system. |
 | Production deploy | Do not run `deploy.sh`, `cycle.sh` or `rri_refresh.sh`, or `sbatch` a tablero job, unless you are the promoter or the promoter told you to on the issue. |
